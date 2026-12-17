@@ -1,7 +1,12 @@
 package pk.offer.urduawaz.core
 
 /** One message candidate extracted from a notification. Time may be 0 if unknown. */
-data class NotificationCandidate(val text: String, val timeMillis: Long)
+data class NotificationCandidate(
+    val text: String,
+    val timeMillis: Long,
+    /** Sender name from MessagingStyle, if WhatsApp provided one. */
+    val sender: String? = null
+)
 
 /**
  * Which notification messages to speak. WhatsApp reposts a notification
@@ -14,21 +19,38 @@ object NotificationLogic {
 
     data class Selection(val toSpeak: List<String>, val newWatermark: Long)
 
-    fun select(candidates: List<NotificationCandidate>, watermark: Long): Selection {
-        val usable = candidates.filter {
-            TextLogic.normalize(it.text).isNotEmpty() &&
-                !TextLogic.isSummaryPlaceholder(it.text)
+    fun select(
+        candidates: List<NotificationCandidate>,
+        watermark: Long,
+        configuredName: String = "Muse"
+    ): Selection {
+        // Sender guard: if WhatsApp names a sender and it is not the
+        // configured chat itself, this is a group/other person — never
+        // speak it, whatever the notification title said.
+        val fromMuse = candidates.filter {
+            it.sender.isNullOrBlank() ||
+                TextLogic.isSenderMatch(it.sender, configuredName)
         }
-        if (usable.isEmpty()) return Selection(emptyList(), watermark)
+        // Media label with caption -> speak the caption; bare media,
+        // call, deleted and summary placeholders -> silence.
+        val usable = fromMuse.mapNotNull { candidate ->
+            val text = TextLogic.stripMediaPrefix(candidate.text)
+            if (text.isEmpty() || TextLogic.isSystemPlaceholder(text)) null
+            else candidate.copy(text = text)
+        }
+        // Watermark advances over everything from Muse (even a photo),
+        // so a reposted notification never re-offers old items.
+        val timedAll = fromMuse.filter { it.timeMillis > 0 }
+        val advanced = if (timedAll.isNotEmpty()) {
+            maxOf(watermark, timedAll.maxOf { it.timeMillis })
+        } else watermark
+        if (usable.isEmpty()) return Selection(emptyList(), advanced)
 
         val timed = usable.filter { it.timeMillis > 0 }
         return if (timed.isNotEmpty()) {
             val fresh = timed.filter { it.timeMillis > watermark }
                 .sortedBy { it.timeMillis }
-            Selection(
-                toSpeak = fresh.map { it.text },
-                newWatermark = maxOf(watermark, timed.maxOf { it.timeMillis })
-            )
+            Selection(toSpeak = fresh.map { it.text }, newWatermark = advanced)
         } else {
             // No timestamps: only the newest (last) text, never the history.
             Selection(listOf(usable.last().text), watermark)
@@ -57,7 +79,17 @@ data class BubbleCandidate(
  *   When in doubt, silence is better than speaking the wrong message.
  * - Leaving the chat resets the baseline for the next entry.
  */
-class ChatReadingLogic(private val dedupe: Dedupe = Dedupe()) {
+class ChatReadingLogic(
+    private val dedupe: Dedupe = Dedupe(),
+    /**
+     * Shared cross-path dedupe. Baseline and non-speaking bubbles are
+     * remembered here so the notification path cannot speak them later.
+     * Fresh incoming bubbles returned for speaking are NOT remembered
+     * here — SpeechEngine marks them when it queues them, otherwise it
+     * would block its own message.
+     */
+    private val sharedDedupe: Dedupe? = null
+) {
 
     private var inChat = false
 
@@ -66,7 +98,10 @@ class ChatReadingLogic(private val dedupe: Dedupe = Dedupe()) {
     /** Call when the Muse chat becomes visible. Returns nothing to speak. */
     fun onEnterChat(visible: List<BubbleCandidate>) {
         inChat = true
-        visible.forEach { dedupe.remember(it.text) }
+        visible.forEach {
+            dedupe.remember(it.text)
+            sharedDedupe?.remember(it.text)
+        }
     }
 
     fun onLeaveChat() {
@@ -86,7 +121,11 @@ class ChatReadingLogic(private val dedupe: Dedupe = Dedupe()) {
             val isFreshIncomingAtBottom =
                 candidate.direction == BubbleDirection.INCOMING &&
                     candidate.bottomFraction >= FRESH_BOTTOM_FRACTION
-            if (isFreshIncomingAtBottom) toSpeak.add(candidate.text)
+            if (isFreshIncomingAtBottom) {
+                toSpeak.add(candidate.text)
+            } else {
+                sharedDedupe?.remember(candidate.text)
+            }
             // Anything else (outgoing, unknown, or old history scrolled
             // into view at the top) is now marked seen and stays silent.
         }

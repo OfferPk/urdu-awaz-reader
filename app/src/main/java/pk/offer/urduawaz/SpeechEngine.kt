@@ -30,6 +30,7 @@ object SpeechEngine {
         private set
 
     private var statusListener: ((UrduVoiceStatus) -> Unit)? = null
+    private var lastInitAttemptMillis = 0L
 
     fun setStatusListener(listener: ((UrduVoiceStatus) -> Unit)?) {
         statusListener = listener
@@ -41,9 +42,28 @@ object SpeechEngine {
         statusListener?.invoke(status)
     }
 
+    /**
+     * Start the engine. If it previously failed or Urdu data was missing
+     * (babar may have just downloaded the voice), retry — throttled so a
+     * stream of messages cannot spin up engines in a loop. [force] is
+     * for the explicit voice-test button.
+     */
     @Synchronized
-    fun init(context: Context) {
-        if (tts != null) return
+    fun init(context: Context, force: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (tts != null) {
+            val broken = urduVoiceStatus == UrduVoiceStatus.ENGINE_FAILED ||
+                urduVoiceStatus == UrduVoiceStatus.MISSING_DATA ||
+                urduVoiceStatus == UrduVoiceStatus.NOT_SUPPORTED
+            if (!broken) return
+            val minGap = if (force) 3_000L else 60_000L
+            if (now - lastInitAttemptMillis < minGap) return
+            tts?.shutdown()
+            tts = null
+            ready = false
+            setStatus(UrduVoiceStatus.UNKNOWN)
+        }
+        lastInitAttemptMillis = now
         val appContext = context.applicationContext
         tts = TextToSpeech(appContext) { result -> onEngineInit(appContext, result) }
     }
@@ -109,6 +129,7 @@ object SpeechEngine {
     /** Explicit user test: speaks even if the master switch is off. */
     @Synchronized
     fun speakTest(context: Context, text: String) {
+        init(context, force = true)
         enqueue(context, TextLogic.cleanForSpeech(text))
     }
 

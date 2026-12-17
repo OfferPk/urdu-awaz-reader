@@ -1,6 +1,8 @@
 package pk.offer.urduawaz
 
 import android.app.Notification
+import android.app.Person
+import android.os.Build
 import android.os.Bundle
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
@@ -47,7 +49,7 @@ class WhatsAppNotificationListener : NotificationListenerService() {
         if (!TextLogic.isChatTitleMatch(title, Settings.chatName(this))) return
 
         val candidates = extractCandidates(extras, notification)
-        val selection = NotificationLogic.select(candidates, watermark)
+        val selection = NotificationLogic.select(candidates, watermark, Settings.chatName(this))
         watermark = selection.newWatermark
         selection.toSpeak.forEach { SpeechEngine.speakMessage(this, it) }
     }
@@ -66,7 +68,15 @@ class WhatsAppNotificationListener : NotificationListenerService() {
                 val bundle = item as? Bundle ?: continue
                 val text = bundle.getCharSequence("text")?.toString() ?: continue
                 val time = bundle.getLong("time", 0L)
-                result.add(NotificationCandidate(text, time))
+                // Sender guard data: group messages name their sender;
+                // NotificationLogic drops anyone who is not Muse.
+                var sender = bundle.getCharSequence("sender")?.toString()
+                if (sender.isNullOrBlank() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    @Suppress("DEPRECATION")
+                    val person = bundle.getParcelable<Person>("sender_person")
+                    sender = person?.name?.toString()
+                }
+                result.add(NotificationCandidate(text, time, sender))
             }
         }
         if (result.isNotEmpty()) return result
