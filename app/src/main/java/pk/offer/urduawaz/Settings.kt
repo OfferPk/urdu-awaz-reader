@@ -14,6 +14,10 @@ object Settings {
     private const val KEY_CHAT_NAME = "chat_name"
     private const val KEY_URDU_ONLY = "urdu_only"
     private const val KEY_FLOATING = "floating_button"
+    private const val KEY_QUIET_ENABLED = "quiet_enabled"
+    private const val KEY_QUIET_START = "quiet_start_hour"
+    private const val KEY_QUIET_END = "quiet_end_hour"
+    private const val KEY_RESPECT_DND = "respect_dnd"
 
     const val DEFAULT_CHAT_NAME = "Muse"
 
@@ -58,5 +62,35 @@ object Settings {
 
     fun setFloatingButton(context: Context, value: Boolean) {
         prefs(context).edit().putBoolean(KEY_FLOATING, value).apply()
+    }
+
+    /** Quiet hours default OFF: babar opts in, a report is never missed by default. */
+    fun quietEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_QUIET_ENABLED, false)
+
+    fun setQuietEnabled(context: Context, value: Boolean) {
+        prefs(context).edit().putBoolean(KEY_QUIET_ENABLED, value).apply()
+    }
+
+    fun quietStartHour(context: Context): Int =
+        prefs(context).getInt(KEY_QUIET_START, 23).coerceIn(0, 23)
+
+    fun quietEndHour(context: Context): Int =
+        prefs(context).getInt(KEY_QUIET_END, 7).coerceIn(0, 23)
+
+    fun setQuietStartHour(context: Context, hour: Int) {
+        prefs(context).edit().putInt(KEY_QUIET_START, ((hour % 24) + 24) % 24).apply()
+    }
+
+    fun setQuietEndHour(context: Context, hour: Int) {
+        prefs(context).edit().putInt(KEY_QUIET_END, ((hour % 24) + 24) % 24).apply()
+    }
+
+    /** Respect phone Do Not Disturb by default: it is babar's explicit state. */
+    fun respectDnd(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_RESPECT_DND, true)
+
+    fun setRespectDnd(context: Context, value: Boolean) {
+        prefs(context).edit().putBoolean(KEY_RESPECT_DND, value).apply()
     }
 }

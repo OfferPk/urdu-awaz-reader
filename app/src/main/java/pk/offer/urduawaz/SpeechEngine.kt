@@ -1,11 +1,14 @@
 package pk.offer.urduawaz
 
 import android.content.Context
+import android.app.NotificationManager
 import android.media.AudioAttributes
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
+import pk.offer.urduawaz.core.QuietHours
 import pk.offer.urduawaz.core.SharedDedupe
 import pk.offer.urduawaz.core.TextLogic
+import java.util.Calendar
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicLong
 
@@ -122,11 +125,41 @@ object SpeechEngine {
         val clean = TextLogic.cleanForSpeech(rawText)
         if (clean.isEmpty()) return false
         if (SharedDedupe.instance.seenBefore(rawText)) return false
+        // Quiet hours / Do Not Disturb: drop (already dedupe-marked, so
+        // it is not batch-spoken when the window ends).
+        if (isQuietNow(context)) return false
         enqueue(context, clean)
         return true
     }
 
-    /** Explicit user test: speaks even if the master switch is off. */
+    /** Quiet-hours window or phone Do Not Disturb currently silencing us? */
+    fun isQuietNow(context: Context): Boolean {
+        if (Settings.quietEnabled(context)) {
+            val cal = Calendar.getInstance()
+            val nowMinutes = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+            if (QuietHours.isQuiet(
+                    nowMinutes,
+                    Settings.quietStartHour(context) * 60,
+                    Settings.quietEndHour(context) * 60
+                )
+            ) return true
+        }
+        if (Settings.respectDnd(context)) {
+            try {
+                val nm = context.getSystemService(NotificationManager::class.java)
+                val filter = nm?.currentInterruptionFilter
+                if (filter != null &&
+                    filter != NotificationManager.INTERRUPTION_FILTER_ALL &&
+                    filter != NotificationManager.INTERRUPTION_FILTER_UNKNOWN
+                ) return true
+            } catch (_: Exception) {
+                // No policy access: treat as not-DND, never crash speaking.
+            }
+        }
+        return false
+    }
+
+    /** Explicit user test: speaks even if off / quiet (babar pressed it). */
     @Synchronized
     fun speakTest(context: Context, text: String) {
         init(context, force = true)
