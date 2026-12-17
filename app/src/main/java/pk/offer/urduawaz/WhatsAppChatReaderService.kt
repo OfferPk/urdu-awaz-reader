@@ -55,7 +55,12 @@ class WhatsAppChatReaderService : AccessibilityService() {
             logic.onLeaveChat()
             return
         }
-        if (!Settings.isEnabled(this)) return
+        if (!Settings.isEnabled(this)) {
+            // Re-enabling later must re-baseline, not read messages that
+            // arrived while the app was off.
+            logic.onLeaveChat()
+            return
+        }
         // WhatsApp fires floods of events; scan at most ~3 times a second,
         // always trailing so the final state is the one we read.
         if (scanScheduled) return
@@ -140,7 +145,7 @@ class WhatsAppChatReaderService : AccessibilityService() {
         val bubbleCandidates = extractBubbles(nodes, headerBottom, inputTop, screenWidth, tickNodes)
 
         for (bubble in bubbleCandidates) {
-            if (bubble.hasTick) {
+            if (bubble.strictTick) {
                 BubbleClassifier.outgoingSideFromTickedBubble(
                     bubble.bounds.left, bubble.bounds.right, screenWidth
                 )?.let { calibratedOutgoingSide = it }
@@ -184,7 +189,7 @@ class WhatsAppChatReaderService : AccessibilityService() {
         }
     }
 
-    private data class Bubble(val text: String, val bounds: Rect, val hasTick: Boolean)
+    private data class Bubble(val text: String, val bounds: Rect, val hasTick: Boolean, val strictTick: Boolean)
 
     /**
      * Group visible text leaves into bubbles. The bubble is the smallest
@@ -203,7 +208,7 @@ class WhatsAppChatReaderService : AccessibilityService() {
             val text = node.text?.trim().orEmpty()
             text.length >= 2 &&
                 !node.editable &&
-                node.bounds.top >= headerBottom &&
+                node.bounds.bottom > headerBottom &&
                 node.bounds.bottom <= inputTop + 4 &&
                 node.bounds.width() > 0 &&
                 !TextLogic.isClockLabel(text) &&
@@ -216,7 +221,7 @@ class WhatsAppChatReaderService : AccessibilityService() {
         val bubbleBounds = HashMap<String, Rect>()
         for (leaf in leaves) {
             val bubble = leaf.ancestors
-                .filter { it.width() in (screenWidth / 5)..(screenWidth * 23 / 25) && it.height() > 0 }
+                .filter { it.width() in (screenWidth / 8)..(screenWidth * 23 / 25) && it.height() > 0 }
                 .minByOrNull { it.width().toLong() * it.height().toLong() }
                 ?: leaf.bounds
             val key = "${bubble.left},${bubble.top},${bubble.right},${bubble.bottom}"
@@ -227,10 +232,20 @@ class WhatsAppChatReaderService : AccessibilityService() {
         return byBubble.map { (key, bubbleLeaves) ->
             val bounds = bubbleBounds.getValue(key)
             val mainText = bubbleLeaves.maxByOrNull { it.text?.length ?: 0 }?.text?.trim().orEmpty()
+            val tickSearchBox = Rect(
+                bounds.left - 8, bounds.top - 8,
+                bounds.right + 8, bounds.bottom + bounds.height() / 2 + 24
+            )
             val hasTick = tickNodes.any { tick ->
+                tickSearchBox.contains(tick.bounds.centerX(), tick.bounds.centerY())
+            }
+            // Calibration trusts only a tick strictly inside the bubble;
+            // a loose tick match may only silence a bubble, never flip
+            // which side we believe is babar's.
+            val strictTick = tickNodes.any { tick ->
                 bounds.contains(tick.bounds.centerX(), tick.bounds.centerY())
             }
-            Bubble(mainText, bounds, hasTick)
+            Bubble(mainText, bounds, hasTick, strictTick)
         }.filter { it.text.length >= 2 }
     }
 

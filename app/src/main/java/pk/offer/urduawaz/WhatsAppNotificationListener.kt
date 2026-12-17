@@ -32,7 +32,12 @@ class WhatsAppNotificationListener : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         val notification = sbn?.notification ?: return
         if (sbn.packageName != WHATSAPP_PACKAGE) return
-        if (!Settings.isEnabled(this)) return
+        if (!Settings.isEnabled(this)) {
+            // Messages arriving while off must not be read as a batch
+            // when the app is turned back on.
+            watermark = System.currentTimeMillis()
+            return
+        }
         // Group summaries ("5 new messages") must not double-speak.
         if (notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
 
