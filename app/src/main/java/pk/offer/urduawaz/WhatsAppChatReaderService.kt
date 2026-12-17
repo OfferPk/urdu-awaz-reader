@@ -10,6 +10,7 @@ import pk.offer.urduawaz.core.BubbleCandidate
 import pk.offer.urduawaz.core.BubbleClassifier
 import pk.offer.urduawaz.core.ChatReadingLogic
 import pk.offer.urduawaz.core.ScreenSide
+import pk.offer.urduawaz.core.SharedDedupe
 import pk.offer.urduawaz.core.TextLogic
 
 /**
@@ -37,7 +38,7 @@ import pk.offer.urduawaz.core.TextLogic
  */
 class WhatsAppChatReaderService : AccessibilityService() {
 
-    private val logic = ChatReadingLogic()
+    private val logic = ChatReadingLogic(sharedDedupe = SharedDedupe.instance)
     private val handler = Handler(Looper.getMainLooper())
     private var scanScheduled = false
 
@@ -84,7 +85,14 @@ class WhatsAppChatReaderService : AccessibilityService() {
         val ancestors: List<Rect>
     )
 
-    private fun collect(node: AccessibilityNodeInfo, ancestors: List<Rect>, out: MutableList<NodeInfo>) {
+    private fun collect(
+        node: AccessibilityNodeInfo,
+        ancestors: List<Rect>,
+        out: MutableList<NodeInfo>,
+        depth: Int = 0
+    ) {
+        // Cap the walk: a huge tree must never hang or overflow the stack.
+        if (depth > 40 || out.size >= 2500) return
         val bounds = Rect()
         node.getBoundsInScreen(bounds)
         out.add(
@@ -100,7 +108,7 @@ class WhatsAppChatReaderService : AccessibilityService() {
         val childAncestors = ancestors + bounds
         for (i in 0 until node.childCount) {
             val child = node.getChild(i) ?: continue
-            collect(child, childAncestors, out)
+            collect(child, childAncestors, out, depth + 1)
         }
     }
 
@@ -142,7 +150,14 @@ class WhatsAppChatReaderService : AccessibilityService() {
         val tickNodes = nodes.filter {
             BubbleClassifier.isDeliveryTickDescription(it.description)
         }
-        val bubbleCandidates = extractBubbles(nodes, headerBottom, inputTop, screenWidth, tickNodes)
+        // Calibration trusts only EXACT tick descriptions; loose matches
+        // may silence a bubble but never flip the believed outgoing side.
+        val strictTickNodes = nodes.filter {
+            BubbleClassifier.isStrictTickDescription(it.description)
+        }
+        val bubbleCandidates = extractBubbles(
+            nodes, headerBottom, inputTop, screenWidth, tickNodes, strictTickNodes
+        )
 
         for (bubble in bubbleCandidates) {
             if (bubble.strictTick) {
@@ -154,7 +169,7 @@ class WhatsAppChatReaderService : AccessibilityService() {
         val outgoingSide = calibratedOutgoingSide ?: run {
             val back = headerNodes.firstOrNull {
                 val d = TextLogic.normalize(it.description ?: "").lowercase()
-                d in setOf("back", "navigate up", "واپس")
+                d in setOf("back", "navigate up", "واپس", "वापस", "رجوع")
             }
             val rtl = BubbleClassifier.layoutRtlFromBackButton(
                 back?.bounds?.centerX(), screenWidth
@@ -202,7 +217,8 @@ class WhatsAppChatReaderService : AccessibilityService() {
         headerBottom: Int,
         inputTop: Int,
         screenWidth: Int,
-        tickNodes: List<NodeInfo>
+        tickNodes: List<NodeInfo>,
+        strictTickNodes: List<NodeInfo>
     ): List<Bubble> {
         val leaves = nodes.filter { node ->
             val text = node.text?.trim().orEmpty()
@@ -213,7 +229,8 @@ class WhatsAppChatReaderService : AccessibilityService() {
                 node.bounds.width() > 0 &&
                 !TextLogic.isClockLabel(text) &&
                 !TextLogic.isDatePill(text) &&
-                !TextLogic.isSummaryPlaceholder(text) &&
+                !TextLogic.isSystemPlaceholder(text) &&
+                !TextLogic.isBubbleChromeLabel(text) &&
                 TextLogic.normalize(text).lowercase() !in UI_STRINGS
         }
 
@@ -231,7 +248,15 @@ class WhatsAppChatReaderService : AccessibilityService() {
 
         return byBubble.map { (key, bubbleLeaves) ->
             val bounds = bubbleBounds.getValue(key)
-            val mainText = bubbleLeaves.maxByOrNull { it.text?.length ?: 0 }?.text?.trim().orEmpty()
+            // Bottom-most real leaf, NOT the longest: a quoted block sits
+            // at the top and may be babar's own quoted words.
+            val mainText = TextLogic.chooseBubbleText(
+                bubbleLeaves.map {
+                    TextLogic.BubbleLeaf(
+                        it.text?.trim().orEmpty(), it.bounds.top, it.bounds.bottom
+                    )
+                }
+            )
             val tickSearchBox = Rect(
                 bounds.left - 8, bounds.top - 8,
                 bounds.right + 8, bounds.bottom + bounds.height() / 2 + 24
@@ -242,7 +267,7 @@ class WhatsAppChatReaderService : AccessibilityService() {
             // Calibration trusts only a tick strictly inside the bubble;
             // a loose tick match may only silence a bubble, never flip
             // which side we believe is babar's.
-            val strictTick = tickNodes.any { tick ->
+            val strictTick = strictTickNodes.any { tick ->
                 bounds.contains(tick.bounds.centerX(), tick.bounds.centerY())
             }
             Bubble(mainText, bounds, hasTick, strictTick)

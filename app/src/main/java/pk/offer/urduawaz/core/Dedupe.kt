@@ -8,9 +8,19 @@ import java.security.MessageDigest
  * Shared across the notification path and the chat-reading path so the
  * same message arriving through both is spoken exactly once.
  */
-class Dedupe(private val capacity: Int = 500) {
+class Dedupe(
+    private val capacity: Int = 500,
+    /**
+     * If > 0, a hash expires after this long. The shared cross-path
+     * dedupe uses 10 minutes: notification+chat duplicates arrive within
+     * moments, but Muse legitimately sending the same words again later
+     * must be spoken again. 0 = never expires (chat baseline logic).
+     */
+    private val ttlMillis: Long = 0,
+    private val clock: () -> Long = { System.currentTimeMillis() }
+) {
 
-    private val seen = LinkedHashSet<String>()
+    private val seen = LinkedHashMap<String, Long>()
 
     fun hashOf(text: String): String {
         val normalized = TextLogic.normalize(text)
@@ -23,7 +33,8 @@ class Dedupe(private val capacity: Int = 500) {
     @Synchronized
     fun seenBefore(text: String): Boolean {
         val hash = hashOf(text)
-        if (seen.contains(hash)) return true
+        val at = seen[hash]
+        if (at != null && (ttlMillis <= 0 || clock() - at < ttlMillis)) return true
         rememberHash(hash)
         return false
     }
@@ -33,15 +44,19 @@ class Dedupe(private val capacity: Int = 500) {
 
     @Synchronized
     fun rememberHash(hash: String) {
-        seen.add(hash)
+        seen.remove(hash)
+        seen[hash] = clock()
         while (seen.size > capacity) {
-            val oldest = seen.iterator().next()
+            val oldest = seen.keys.iterator().next()
             seen.remove(oldest)
         }
     }
 
     @Synchronized
-    fun contains(text: String): Boolean = seen.contains(hashOf(text))
+    fun contains(text: String): Boolean {
+        val at = seen[hashOf(text)] ?: return false
+        return ttlMillis <= 0 || clock() - at < ttlMillis
+    }
 
     @Synchronized
     fun size(): Int = seen.size
@@ -49,5 +64,5 @@ class Dedupe(private val capacity: Int = 500) {
 
 /** Process-wide instance shared by both reading paths. */
 object SharedDedupe {
-    val instance = Dedupe()
+    val instance = Dedupe(ttlMillis = 10 * 60 * 1000L)
 }

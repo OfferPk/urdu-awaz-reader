@@ -118,14 +118,36 @@ object BubbleClassifier {
         }
     }
 
-    /** Content descriptions WhatsApp puts on babar's own message ticks. */
+    /**
+     * Exact tick descriptions WhatsApp puts on babar's own messages, in
+     * the phone languages babar may meet. Only these exact forms may
+     * CALIBRATE which side is outgoing: a false calibration could flip
+     * who gets read, so calibration stays strict.
+     */
+    fun isStrictTickDescription(description: String?): Boolean {
+        val d = TextLogic.normalize(description ?: "").lowercase()
+        return d in setOf(
+            "read", "delivered", "sent", "pending", "seen",
+            "پڑھا گیا", "پہنچ گیا", "بھیجا گیا", "زیر التواء",
+            "पढ़ा गया", "डिलीवर किया गया", "भेजा गया",
+            "تمت القراءة", "تم التسليم", "تم الإرسال",
+            "পড়া হয়েছে", "পৌঁছেছে", "পাঠানো হয়েছে"
+        )
+    }
+
+    /**
+     * Loose tick detection used only to SILENCE a bubble (safe direction:
+     * a false positive merely stays quiet). Never used for calibration.
+     */
     fun isDeliveryTickDescription(description: String?): Boolean {
         val d = TextLogic.normalize(description ?: "").lowercase()
         if (d.isEmpty()) return false
-        return d in setOf(
-            "read", "delivered", "sent", "pending", "seen",
-            "پڑھا گیا", "پہنچ گیا", "بھیجا گیا"
-        ) || d.startsWith("read ") || d.startsWith("delivered ")
+        if (isStrictTickDescription(d)) return true
+        if (d.contains("✓") || d.contains("✔")) return true
+        return listOf(
+            "read ", "delivered ", "sent ", "message read",
+            "message delivered", "message sent"
+        ).any { d.startsWith(it) }
     }
 }
 

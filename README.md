@@ -105,5 +105,17 @@ Never replace it.
 
 ## ورژن — Version
 
-- v1.0, versionCode 1, package `pk.offer.urduawaz`, minSdk 26, targetSdk 34.
+- v1.1, versionCode 2, package `pk.offer.urduawaz`, minSdk 26, targetSdk 34.
+  v1.1 mazbooti: quoted reply mein sirf jawab parha jata hai (naqal shuda
+  purana پیغام nahi), "Muse fans" jaisi group chat kabhi match nahi hoti,
+  notification mein bhejne wala Muse na ho to khamoshi, photo/voice/call/
+  deleted placeholder nahi bolay jate (photo caption bola jata hai), tick
+  calibration sirf pakki tick description se, ek hi پیغام 10 minute baad
+  dobara aaye to dobara bola jata hai.
+  v1.1 robustness: quoted replies speak only the reply (never the quoted
+  text, which may be your own words); a group like "Muse fans" never
+  matches; a notification whose sender is not Muse is dropped; photo /
+  voice / call / deleted placeholders stay silent (a photo caption is
+  spoken); tick calibration trusts only exact tick descriptions; the
+  same words sent again after 10 minutes are spoken again.
 - Kotlin, framework Views only — no AndroidX, no Compose, no network library.
