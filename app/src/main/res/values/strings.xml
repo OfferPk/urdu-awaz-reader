@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">اردو آواز</string>
+    <string name="notification_service_label">اردو آواز — Muse کے پیغام سننا</string>
+    <string name="accessibility_service_label">اردو آواز — Muse چیٹ پڑھنا</string>
+    <string name="accessibility_service_description">یہ خدمت صرف واٹس ایپ کی Muse والی چیٹ کھلی ہو تو Muse کا نیا پیغام اردو آواز میں پڑھ کر سناتی ہے۔ آپ کے اپنے پیغام (دائیں طرف یا ٹک والے ببل) کبھی نہیں پڑھے جاتے، کوئی اور چیٹ نہیں دیکھی جاتی، پیغام کا متن نہ محفوظ ہوتا ہے نہ فون سے باہر جاتا ہے۔ This service only reads new messages from Muse in the open WhatsApp Muse chat aloud in Urdu. Your own messages are never read, no other chat is looked at, and message text is never stored or sent anywhere.</string>
+</resources>

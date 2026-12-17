@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Urdu Awaz</string>
+    <string name="notification_service_label">Urdu Awaz — hear Muse messages</string>
+    <string name="accessibility_service_label">Urdu Awaz — read Muse chat</string>
+    <string name="accessibility_service_description">This service only reads new messages from Muse in the open WhatsApp Muse chat aloud in Urdu. Your own messages (right-side or ticked bubbles) are never read, no other chat is looked at, and message text is never stored or sent anywhere.</string>
+</resources>

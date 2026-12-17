@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Speaker -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M28,44 L42,44 L60,30 L60,78 L42,64 L28,64 Z" />
+    <!-- Sound arcs -->
+    <path
+        android:strokeColor="#FFD54F"
+        android:strokeWidth="5"
+        android:strokeLineCap="round"
+        android:pathData="M68,42 Q78,54 68,66" />
+    <path
+        android:strokeColor="#FFD54F"
+        android:strokeWidth="5"
+        android:strokeLineCap="round"
+        android:pathData="M76,34 Q92,54 76,74" />
+</vector>

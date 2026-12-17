@@ -1,0 +1,348 @@
+package pk.offer.urduawaz
+
+import android.app.Activity
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.Typeface
+import android.net.Uri
+import android.os.Bundle
+import android.provider.Settings as AndroidSettings
+import android.speech.tts.TextToSpeech
+import android.view.Gravity
+import android.view.View
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.SeekBar
+import android.widget.Switch
+import android.widget.TextView
+import android.widget.Toast
+
+/**
+ * Urdu main screen: big on/off, permission status + guidance, speech
+ * rate, chat name, Urdu-only toggle, floating button toggle, voice test.
+ */
+class MainActivity : Activity() {
+
+    private lateinit var masterButton: Button
+    private lateinit var statusText: TextView
+    private lateinit var voiceStatusText: TextView
+    private lateinit var chatNameInput: EditText
+    private lateinit var urduOnlySwitch: Switch
+    private lateinit var floatingSwitch: Switch
+    private lateinit var rateLabel: TextView
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        SpeechEngine.init(this)
+        buildUi()
+        SpeechEngine.setStatusListener { runOnUiThread { refresh() } }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refresh()
+    }
+
+    override fun onDestroy() {
+        SpeechEngine.setStatusListener(null)
+        super.onDestroy()
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private fun label(text: String, size: Float = 17f, bold: Boolean = false): TextView =
+        TextView(this).apply {
+            this.text = text
+            textSize = size
+            if (bold) setTypeface(typeface, Typeface.BOLD)
+            setPadding(0, dp(10), 0, dp(4))
+        }
+
+    private fun actionButton(text: String, onClick: () -> Unit): Button =
+        Button(this).apply {
+            this.text = text
+            textSize = 16f
+            setOnClickListener { onClick() }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(6) }
+        }
+
+    private fun buildUi() {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            setPadding(dp(20), dp(20), dp(20), dp(28))
+        }
+
+        root.addView(label("اردو آواز", 30f, bold = true))
+        root.addView(
+            label(
+                "یہ ایپ واٹس ایپ پر صرف Muse کے پیغام اردو آواز میں پڑھ کر سناتی ہے۔ " +
+                    "آپ کے اپنے پیغام کبھی نہیں پڑھے جاتے، اور کوئی اور چیٹ نہیں کھولی جاتی۔ " +
+                    "اس ایپ میں انٹرنیٹ کی اجازت ہی نہیں، اس لیے کوئی بات فون سے باہر نہیں جاتی۔",
+                16f
+            )
+        )
+
+        masterButton = Button(this).apply {
+            textSize = 24f
+            setPadding(dp(16), dp(20), dp(16), dp(20))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(16) }
+            setOnClickListener {
+                val nowEnabled = !Settings.isEnabled(this@MainActivity)
+                Settings.setEnabled(this@MainActivity, nowEnabled)
+                refresh()
+            }
+        }
+        root.addView(masterButton)
+
+        root.addView(actionButton("آواز بند کرو (ابھی چپ)") { SpeechEngine.stop() })
+        root.addView(
+            actionButton("آواز ٹیسٹ کرو") {
+                SpeechEngine.speakTest(
+                    this,
+                    "السلام علیکم۔ یہ اردو آواز کا امتحان ہے۔ اب Muse کی رپورٹ آپ کو سنائی دے گی۔"
+                )
+            }
+        )
+
+        root.addView(label("اجازتیں اور حالت", 20f, bold = true))
+        statusText = label("", 16f)
+        root.addView(statusText)
+        voiceStatusText = label("", 16f)
+        root.addView(voiceStatusText)
+
+        root.addView(
+            actionButton("۱۔ نوٹیفکیشن تک رسائی دو") {
+                startActivity(Intent(AndroidSettings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+            }
+        )
+        root.addView(
+            label(
+                "فہرست میں «اردو آواز» چن کر اجازت دیں۔ اس سے Muse کا نیا پیغام آتے ہی سنائی دے گا۔",
+                14f
+            )
+        )
+        root.addView(
+            actionButton("۲۔ چیٹ پڑھنے کی اجازت دو (Accessibility)") {
+                startActivity(Intent(AndroidSettings.ACTION_ACCESSIBILITY_SETTINGS))
+            }
+        )
+        root.addView(
+            label(
+                "Installed apps / ڈاؤن لوڈ شدہ ایپس میں «اردو آواز» کھول کر آن کریں۔ " +
+                    "یہ صرف واٹس ایپ کی Muse چیٹ کھلی ہو تو نیا پیغام پڑھتی ہے؛ " +
+                    "دائیں طرف والا یا ٹک والا ببل آپ کا ہوتا ہے اور کبھی نہیں پڑھا جاتا۔",
+                14f
+            )
+        )
+        root.addView(
+            actionButton("۳۔ اردو آواز کی سیٹنگ کھولو") {
+                openTtsSettings()
+            }
+        )
+        root.addView(
+            label(
+                "اگر اردو آواز نہ ہو تو یہاں سے اردو (پاکستان) آواز ڈاؤن لوڈ کریں، پھر واپس آ کر آواز ٹیسٹ کرو دبائیں۔",
+                14f
+            )
+        )
+
+        root.addView(label("چیٹ کا نام", 20f, bold = true))
+        root.addView(
+            label(
+                "واٹس ایپ میں Muse والی چیٹ کا جو نام نظر آتا ہے وہی یہاں لکھیں۔ عام طور پر یہ Muse ہوتا ہے۔",
+                14f
+            )
+        )
+        chatNameInput = EditText(this).apply {
+            setText(Settings.chatName(this@MainActivity))
+            textSize = 18f
+            gravity = Gravity.START
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+        }
+        root.addView(chatNameInput)
+        root.addView(
+            actionButton("چیٹ کا نام محفوظ کرو") {
+                Settings.setChatName(this, chatNameInput.text.toString())
+                Toast.makeText(this, "محفوظ ہو گیا", Toast.LENGTH_SHORT).show()
+                refresh()
+            }
+        )
+
+        root.addView(label("آواز کی رفتار", 20f, bold = true))
+        rateLabel = label("", 16f)
+        root.addView(rateLabel)
+        val rateBar = SeekBar(this).apply {
+            max = 100
+            progress = rateToProgress(Settings.speechRate(this@MainActivity))
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    val rate = progressToRate(progress)
+                    Settings.setSpeechRate(this@MainActivity, rate)
+                    rateLabel.text = rateText(rate)
+                }
+
+                override fun onStartTrackingTouch(bar: SeekBar?) {}
+                override fun onStopTrackingTouch(bar: SeekBar?) {}
+            })
+        }
+        root.addView(rateBar)
+
+        urduOnlySwitch = Switch(this).apply {
+            text = "صرف اردو حروف والے پیغام پڑھو"
+            textSize = 17f
+            isChecked = Settings.urduOnly(this@MainActivity)
+            setPadding(0, dp(14), 0, dp(4))
+            setOnCheckedChangeListener { _, checked ->
+                Settings.setUrduOnly(this@MainActivity, checked)
+            }
+        }
+        root.addView(urduOnlySwitch)
+        root.addView(
+            label(
+                "آن رکھیں تو رومن اردو یا انگریزی پیغام نہیں بولا جائے گا، کیونکہ اردو آواز میں وہ عجیب لگتا ہے۔ رپورٹ اردو حروف میں آتی ہے۔",
+                14f
+            )
+        )
+
+        floatingSwitch = Switch(this).apply {
+            text = "تیرتا ہوا آن/بند بٹن دکھاؤ"
+            textSize = 17f
+            isChecked = Settings.floatingButton(this@MainActivity)
+            setPadding(0, dp(14), 0, dp(4))
+            setOnCheckedChangeListener { _, checked ->
+                Settings.setFloatingButton(this@MainActivity, checked)
+                updateFloatingButton(checked)
+            }
+        }
+        root.addView(floatingSwitch)
+        root.addView(
+            label(
+                "چھوٹا بٹن واٹس ایپ کے اوپر رہے گا؛ دبانے سے آواز آن/بند ہوگی اور کھینچ کر جگہ بدل سکتے ہیں۔ اس کے لیے «دوسری ایپس کے اوپر دکھانے» کی اجازت مانگی جائے گی۔",
+                14f
+            )
+        )
+
+        root.addView(
+            label(
+                "نوٹ: پیغام کا متن نہ محفوظ ہوتا ہے نہ کہیں بھیجا جاتا ہے۔ " +
+                    "ایک پیغام بولتے ہوئے دوسرا آ جائے تو وہ قطار میں لگ جاتا ہے، کٹتا نہیں۔",
+                14f
+            )
+        )
+
+        setContentView(ScrollView(this).apply { addView(root) })
+    }
+
+    private fun rateToProgress(rate: Float): Int =
+        ((rate - 0.6f) / 1.0f * 100).toInt().coerceIn(0, 100)
+
+    private fun progressToRate(progress: Int): Float = 0.6f + progress / 100f
+
+    private fun rateText(rate: Float): String =
+        "رفتار: " + String.format("%.2f", rate) + " گنا"
+
+    private fun openTtsSettings() {
+        val install = Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA)
+        val settings = Intent("com.android.settings.TTS_SETTINGS")
+        try {
+            startActivity(settings)
+        } catch (_: Exception) {
+            try {
+                startActivity(install)
+            } catch (_: Exception) {
+                startActivity(Intent(AndroidSettings.ACTION_SETTINGS))
+            }
+        }
+    }
+
+    private fun updateFloatingButton(show: Boolean) {
+        if (!show) {
+            stopService(Intent(this, FloatingButtonService::class.java))
+            return
+        }
+        if (!AndroidSettings.canDrawOverlays(this)) {
+            Toast.makeText(
+                this,
+                "پہلے «دوسری ایپس کے اوپر دکھانے» کی اجازت دیں، پھر واپس آئیں",
+                Toast.LENGTH_LONG
+            ).show()
+            try {
+                startActivity(
+                    Intent(
+                        AndroidSettings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:$packageName")
+                    )
+                )
+            } catch (_: Exception) {
+                startActivity(Intent(AndroidSettings.ACTION_MANAGE_OVERLAY_PERMISSION))
+            }
+            return
+        }
+        startService(Intent(this, FloatingButtonService::class.java))
+    }
+
+    private fun isNotificationAccessGranted(): Boolean {
+        val enabled = AndroidSettings.Secure.getString(
+            contentResolver, "enabled_notification_listeners"
+        ) ?: return false
+        return enabled.split(":").any { it.startsWith(packageName) }
+    }
+
+    private fun isAccessibilityGranted(): Boolean {
+        val enabled = AndroidSettings.Secure.getString(
+            contentResolver, AndroidSettings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ) ?: return false
+        return enabled.split(":").any { it.startsWith(packageName) }
+    }
+
+    private fun refresh() {
+        if (!::masterButton.isInitialized) return
+        val enabled = Settings.isEnabled(this)
+        masterButton.text = if (enabled) "آواز آن ہے — بند کرنے کے لیے دبائیں" else "آواز بند ہے — آن کرنے کے لیے دبائیں"
+        masterButton.setBackgroundColor(if (enabled) Color.rgb(27, 94, 32) else Color.rgb(120, 120, 120))
+        masterButton.setTextColor(Color.WHITE)
+
+        val notif = isNotificationAccessGranted()
+        val access = isAccessibilityGranted()
+        statusText.text =
+            "نوٹیفکیشن رسائی: " + if (notif) "مل گئی ✓" else "ابھی نہیں ملی ✗" +
+                "\nچیٹ پڑھنے کی اجازت: " + if (access) "مل گئی ✓" else "ابھی نہیں ملی ✗" +
+                "\nچیٹ کا نام: " + Settings.chatName(this)
+
+        voiceStatusText.text = when (SpeechEngine.urduVoiceStatus) {
+            UrduVoiceStatus.READY -> "اردو آواز: موجود ہے ✓"
+            UrduVoiceStatus.MISSING_DATA ->
+                "اردو آواز: اس فون میں اردو آواز کا ڈیٹا نہیں ہے ✗\nنیچے والے بٹن ۳ سے اردو آواز ڈاؤن لوڈ کریں۔"
+            UrduVoiceStatus.NOT_SUPPORTED ->
+                "اردو آواز: یہ آواز انجن اردو نہیں بول سکتا ✗\nبٹن ۳ سے اردو آواز والی سیٹنگ دیکھیں۔"
+            UrduVoiceStatus.ENGINE_FAILED ->
+                "اردو آواز: آواز انجن شروع نہیں ہوا ✗\nبٹن ۳ سے سیٹنگ دیکھیں۔"
+            UrduVoiceStatus.UNKNOWN -> "اردو آواز: جانچ ہو رہی ہے…"
+        }
+
+        rateLabel.text = rateText(Settings.speechRate(this))
+        if (::urduOnlySwitch.isInitialized) urduOnlySwitch.isChecked = Settings.urduOnly(this)
+        if (::floatingSwitch.isInitialized) {
+            val floatingOn = Settings.floatingButton(this) && AndroidSettings.canDrawOverlays(this)
+            if (floatingSwitch.isChecked != floatingOn) {
+                floatingSwitch.isChecked = floatingOn
+            }
+            if (floatingOn) {
+                try {
+                    startService(Intent(this, FloatingButtonService::class.java))
+                } catch (_: Exception) {
+                    // Will start next time the user toggles it.
+                }
+            }
+        }
+    }
+}
