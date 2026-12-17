@@ -1,0 +1,109 @@
+# اردو آواز — Urdu Awaz
+
+واٹس ایپ پر صرف **Muse** کے پیغام فون کی اردو آواز میں پڑھ کر سنانے والی ایپ،
+تاکہ گھنٹہ وار اردو رپورٹ سنی جا سکے۔
+
+An Android app that speaks **only Muse's** WhatsApp messages aloud in the
+phone's on-device Urdu voice (ur-PK), so the hourly Urdu report can be
+listened to instead of read.
+
+## دو راستے — Two ways it hears a message
+
+1. **نوٹیفکیشن (Notification):** واٹس ایپ کی نوٹیفکیشن آتے ہی، صرف Muse والی
+   چیٹ کی، اردو حروف والا پیغام بول دیا جاتا ہے۔ آپ کے اپنے پیغام کی
+   نوٹیفکیشن آتی ہی نہیں، اس لیے یہ راستہ خود صرف Muse کے پیغام پڑھتا ہے۔
+2. **چیٹ پڑھنا (Accessibility):** Muse والی چیٹ کھلی ہو تو اسکرین پر آنے والا
+   نیا پیغام بھی پڑھا جاتا ہے۔ چیٹ کھلتے ہی پرانی تاریخ نہیں پڑھی جاتی —
+   پہلے موجود پیغام بنیاد (baseline) بن جاتے ہیں، صرف اس کے بعد آنے والا
+   نیا پیغام بولا جاتا ہے۔ اوپر سکرول کر کے پرانے پیغام دیکھنے سے بھی وہ
+   نہیں بولے جاتے۔
+
+## آپ کا پیغام کیسے پہچانا جاتا ہے — رنگ سے نہیں، جگہ اور ٹک سے
+
+Accessibility سروس کو ببل کا **رنگ نہیں ملتا**؛ اسے متن اور ببل کی **جگہ**
+(bounds) ملتی ہے۔ اس لیے پہچان جگہ سے ہوتی ہے:
+
+- آپ کا بھیجا ہوا ببل اسکرین کی **دائیں طرف** ہوتا ہے، Muse کا آیا ہوا
+  ببل **بائیں طرف**۔
+- دوسری نشانی: آپ کے ببل میں وقت کے ساتھ **ٹک (✓)** ہوتا ہے، Muse کے
+  ببل میں نہیں۔
+- سبز رنگ پر بھروسا نہیں کیا جاتا: تھیم بدلنے سے رنگ بدل جاتا ہے، اور
+  اسکرین کی تصویر/پکسل پڑھنا بیٹری بھی کھاتا ہے اور نازک بھی ہے۔ کوئی
+  پکسل یا رنگ نہیں پڑھا جاتا۔
+- **پکا اصول: دائیں طرف والا یا ٹک والا ببل کبھی نہیں پڑھا جاتا۔ صرف نیا
+  بائیں طرف والا ببل پڑھا جاتا ہے۔ شک ہو تو خاموشی — غلط پیغام بولنے سے
+  چپ رہنا بہتر ہے۔** درمیان والے نوٹس (تاریخ، خفیہ کاری کا بینر) بھی
+  نہیں پڑھے جاتے۔ یہ اصول یونٹ ٹیسٹوں میں ثابت ہے۔
+- اگر فون کی زبان اردو (RTL) ہو اور واٹس ایپ ببل کی سمتیں الٹ دے تو ایپ
+  سمت کا اندازہ نہیں لگاتی: ٹک والا ببل یقینی طور پر آپ کا ہوتا ہے، اس
+  لیے ایپ اسی سے سیکھتی ہے کہ اس فون پر آپ کی طرف کون سی ہے۔ اگر کوئی
+  قابلِ بھروسا نشانی نہ ملے تو ایپ خاموش رہتی ہے۔
+
+Identification is by **position and tick, never colour**: the accessibility
+tree does not expose bubble colour, themes change it, and pixel reading
+wastes battery and is fragile. Your outgoing bubble hugs the right side
+and carries a tick; Muse's incoming bubble hugs the left with no tick.
+Hard rule: a right-side or ticked bubble is **never** read; only a new
+left-side bubble is read; if in doubt, silence. On an RTL (Urdu UI) phone
+the outgoing side is calibrated from ticked bubbles themselves rather
+than assumed, and with no trustworthy signal the app stays silent.
+
+## پرائیویسی — Privacy
+
+- **کوئی API نہیں، کوئی سرور نہیں، کوئی ہوسٹنگ نہیں۔**
+- Manifest میں **INTERNET کی اجازت بالکل نہیں** — یہی ثبوت ہے کہ پیغام کا
+  متن فون سے باہر نہیں جا سکتا۔ CI ہر build میں یہ جانچتی ہے اور بنی ہوئی
+  APK کی اجازتیں بھی دیکھتی ہے؛ INTERNET نظر آئے تو build ناکام ہو جاتی ہے۔
+- پیغام کا متن **نہ محفوظ ہوتا ہے، نہ لاگ**۔ دوہرا نہ بولنے کے لیے صرف
+  hash یادداشت (memory) میں رہتا ہے۔
+- صرف Muse والی چیٹ؛ باقی چیٹوں کو ہاتھ نہیں لگایا جاتا۔ چیٹ کا نام ایپ
+  کی سیٹنگ سے بدلا جا سکتا ہے (عام طور پر `Muse`)۔
+- Accessibility خدمت صرف واٹس ایپ (`com.whatsapp`) تک محدود ہے اور کوڈ میں
+  بھی ہر دوسری ایپ اور ہر دوسری چیٹ پر فوراً واپس آ جاتی ہے۔
+
+No API, no server, no hosting. The manifest has **no INTERNET permission
+at all** — proof that message text cannot leave the phone; CI checks both
+the manifest and the built APK. Message text is never stored or logged;
+dedupe keeps only in-memory hashes. Only the Muse chat (name configurable
+in settings, default `Muse`) is ever read.
+
+## فون پر لگانا — Setup (phone only, no computer)
+
+1. تازہ APK ڈاؤن لوڈ کر کے انسٹال کریں۔
+2. ایپ کھولیں، **آواز ٹیسٹ کرو** دبائیں۔ اردو جملہ سنائی دے تو آواز تیار ہے۔
+   نہ سنائی دے تو بٹن **۳** سے اردو (پاکستان) آواز ڈاؤن لوڈ کریں۔
+3. بٹن **۱** سے نوٹیفکیشن تک رسائی میں «اردو آواز» کو اجازت دیں۔
+4. بٹن **۲** سے Accessibility میں «اردو آواز» آن کریں (چیٹ کھلی ہو تو
+   پڑھنے کے لیے)۔
+5. چاہیں تو تیرتا ہوا آن/بند بٹن آن کریں؛ اس کے لیے «دوسری ایپس کے اوپر
+   دکھانے» کی اجازت ملے گی۔
+6. بڑا بٹن آن رکھیں۔ بند کرنے سے آواز فوراً چپ ہو جاتی ہے۔ ایک پیغام
+   بولتے ہوئے دوسرا آ جائے تو قطار میں لگ جاتا ہے، کٹتا نہیں۔
+
+## حدیں — Limits (honest)
+
+- واٹس ایپ کا انٹرفیس بدلے تو چیٹ پڑھنے والا فلٹر ایڈجسٹ کرنا پڑ سکتا ہے۔
+- بہت لمبے پیغام کی نوٹیفکیشن کٹ سکتی ہے؛ چیٹ کھلی ہو تو پورا پیغام
+  اسکرین سے پڑھا جاتا ہے۔
+- فون میں اردو آواز (ur-PK) ہونا ضروری ہے؛ نہ ہو تو ایپ صاف بتاتی ہے اور
+  سیٹنگ تک لے جاتی ہے۔
+- عام طور پر صرف اردو حروف والے پیغام بولے جاتے ہیں (رومن اردو اردو آواز
+  میں عجیب لگتی ہے)؛ یہ سیٹنگ بند کی جا سکتی ہے۔
+- صرف سادہ واٹس ایپ (`com.whatsapp`)؛ واٹس ایپ بزنس شامل نہیں۔
+- اصل فون پر امتحان باقی ہے — یہاں کوئی دعویٰ نہیں کہ فون پر آزمایا گیا۔
+
+## دستخط — Signing
+
+ہر ورژن ایک ہی چابی سے دستخط ہوتا ہے تاکہ نیا APK پرانے پر انسٹال ہو جائے:
+`app/debug.keystore` (معیاری Android debug keystore، پاس ورڈ `android`،
+alias `androiddebugkey`)، Breach Watch کی طرح repo میں رکھا ہے۔
+**اس فائل کو کبھی نہ بدلیں** — چابی بدلی تو اپڈیٹ پرانے پر نہیں لگے گا۔
+
+Every version is signed with the same committed `app/debug.keystore`
+(standard Android debug keystore) so updates install over the old APK.
+Never replace it.
+
+## ورژن — Version
+
+- v1.0, versionCode 1, package `pk.offer.urduawaz`, minSdk 26, targetSdk 34.
+- Kotlin, framework Views only — no AndroidX, no Compose, no network library.
