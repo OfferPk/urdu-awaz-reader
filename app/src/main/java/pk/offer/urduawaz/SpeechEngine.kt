@@ -5,6 +5,8 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import pk.offer.urduawaz.core.QueueLogic
 import pk.offer.urduawaz.core.QuietHours
 import pk.offer.urduawaz.core.SharedDedupe
 import pk.offer.urduawaz.core.TextLogic
@@ -34,6 +36,22 @@ object SpeechEngine {
         private set
 
     private var statusListener: ((UrduVoiceStatus) -> Unit)? = null
+
+    // Speaking indicator (v1.6): counts only, never message text.
+    private val queue = QueueLogic()
+    private var speakingListener: ((Boolean, Int) -> Unit)? = null
+
+    fun isSpeaking(): Boolean = queue.isSpeaking()
+    fun queuedParts(): Int = queue.activeCount() + pending.size
+
+    fun setSpeakingListener(listener: ((Boolean, Int) -> Unit)?) {
+        speakingListener = listener
+        listener?.invoke(isSpeaking(), queuedParts())
+    }
+
+    private fun notifySpeaking() {
+        speakingListener?.invoke(isSpeaking(), queuedParts())
+    }
 
     // Last message actually spoken, MEMORY ONLY for "repeat last".
     // Never written to prefs, file, or log; gone when the process dies.
@@ -144,6 +162,20 @@ object SpeechEngine {
                 .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                 .build()
         )
+        engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) {}
+            override fun onDone(utteranceId: String?) {
+                if (utteranceId?.startsWith("urdu-awaz-pause-") != true) {
+                    queue.onFinished(); notifySpeaking()
+                }
+            }
+            @Deprecated("Deprecated in Java")
+            override fun onError(utteranceId: String?) {
+                if (utteranceId?.startsWith("urdu-awaz-pause-") != true) {
+                    queue.onFinished(); notifySpeaking()
+                }
+            }
+        })
         val urduPakistan = Locale("ur", "PK")
         when (engine.isLanguageAvailable(urduPakistan)) {
             TextToSpeech.LANG_AVAILABLE,
@@ -171,6 +203,7 @@ object SpeechEngine {
             queued.forEach { speakNow(appContext, it) }
         } else {
             pending.clear()
+            notifySpeaking()
         }
     }
 
@@ -233,7 +266,7 @@ object SpeechEngine {
         if (!ready) {
             // Engine still starting: hold a few messages, drop the rest
             // rather than building an unbounded backlog.
-            if (pending.size < 5) pending.addLast(cleanText)
+            if (pending.size < 5) { pending.addLast(cleanText); notifySpeaking() }
             return
         }
         speakNow(context, cleanText)
@@ -244,6 +277,8 @@ object SpeechEngine {
         engine.setSpeechRate(Settings.speechRate(context))
         engine.setPitch(Settings.speechPitch(context))
         val chunks = TextLogic.chunkForSpeech(cleanText)
+        queue.onQueued(chunks.size)
+        notifySpeaking()
         chunks.forEachIndexed { index, chunk ->
             if (index > 0) {
                 // Short breath between parts of a long report.
@@ -261,6 +296,8 @@ object SpeechEngine {
     @Synchronized
     fun stop() {
         pending.clear()
+        queue.reset()
         tts?.stop()
+        notifySpeaking()
     }
 }

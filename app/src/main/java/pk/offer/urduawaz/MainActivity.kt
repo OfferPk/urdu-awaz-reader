@@ -44,12 +44,14 @@ class MainActivity : Activity() {
     private lateinit var batteryText: TextView
     private lateinit var nextStepText: TextView
     private lateinit var checklistText: TextView
+    private lateinit var speakingText: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         SpeechEngine.init(this)
         buildUi()
         SpeechEngine.setStatusListener { runOnUiThread { refresh() } }
+        SpeechEngine.setSpeakingListener { _, _ -> runOnUiThread { refreshSpeaking() } }
     }
 
     override fun onResume() {
@@ -59,6 +61,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         SpeechEngine.setStatusListener(null)
+        SpeechEngine.setSpeakingListener(null)
         super.onDestroy()
     }
 
@@ -128,6 +131,8 @@ class MainActivity : Activity() {
             }
         }
         root.addView(masterButton)
+        speakingText = label("", 17f, bold = true)
+        root.addView(speakingText)
 
         root.addView(actionButton("آواز بند کرو (ابھی چپ)") { SpeechEngine.stop() })
         root.addView(
@@ -448,7 +453,17 @@ class MainActivity : Activity() {
         return enabled.split(":").any { it.startsWith(packageName) }
     }
 
+    private fun refreshSpeaking() {
+        if (!::speakingText.isInitialized) return
+        speakingText.text = if (SpeechEngine.isSpeaking() || SpeechEngine.queuedParts() > 0) {
+            "ابھی بول رہی ہے… (باقی حصے: " + SpeechEngine.queuedParts() + ")"
+        } else {
+            "ابھی خاموش ہے"
+        }
+    }
+
     private fun refresh() {
+        refreshSpeaking()
         if (!::masterButton.isInitialized) return
         val enabled = Settings.isEnabled(this)
         masterButton.text = if (enabled) "آواز آن ہے — بند کرنے کے لیے دبائیں" else "آواز بند ہے — آن کرنے کے لیے دبائیں"
