@@ -22,7 +22,8 @@ object NotificationLogic {
     fun select(
         candidates: List<NotificationCandidate>,
         watermark: Long,
-        configuredName: String = "Muse"
+        configuredName: String = "Muse",
+        nowMillis: Long = Long.MAX_VALUE
     ): Selection {
         // Sender guard: if WhatsApp names a sender and it is not the
         // configured chat itself, this is a group/other person — never
@@ -39,10 +40,13 @@ object NotificationLogic {
             else candidate.copy(text = text)
         }
         // Watermark advances over everything from Muse (even a photo),
-        // so a reposted notification never re-offers old items.
+        // so a reposted notification never re-offers old items. It is
+        // capped at now: a candidate timestamp ahead of the phone clock
+        // must not poison the watermark into the future and silence
+        // later real messages (v1.8 audit).
         val timedAll = fromMuse.filter { it.timeMillis > 0 }
         val advanced = if (timedAll.isNotEmpty()) {
-            maxOf(watermark, timedAll.maxOf { it.timeMillis })
+            maxOf(watermark, minOf(timedAll.maxOf { it.timeMillis }, nowMillis))
         } else watermark
         if (usable.isEmpty()) return Selection(emptyList(), advanced)
 

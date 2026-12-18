@@ -49,7 +49,10 @@ class WhatsAppNotificationListener : NotificationListenerService() {
         if (!TextLogic.isChatTitleMatch(title, Settings.chatName(this))) return
 
         val candidates = extractCandidates(extras, notification)
-        val selection = NotificationLogic.select(candidates, watermark, Settings.chatName(this))
+        val selection = NotificationLogic.select(
+            candidates, watermark, Settings.chatName(this),
+            nowMillis = System.currentTimeMillis()
+        )
         watermark = selection.newWatermark
         selection.toSpeak.forEach { SpeechEngine.speakMessage(this, it) }
     }
