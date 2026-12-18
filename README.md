@@ -105,7 +105,7 @@ Never replace it.
 
 ## ورژن — Version
 
-- v1.1, versionCode 2, package `pk.offer.urduawaz`, minSdk 26, targetSdk 34.
+- v1.2, versionCode 3, package `pk.offer.urduawaz`, minSdk 26, targetSdk 34.
   v1.1 mazbooti: quoted reply mein sirf jawab parha jata hai (naqal shuda
   purana پیغام nahi), "Muse fans" jaisi group chat kabhi match nahi hoti,
   notification mein bhejne wala Muse na ho to khamoshi, photo/voice/call/
@@ -118,4 +118,11 @@ Never replace it.
   voice / call / deleted placeholders stay silent (a photo caption is
   spoken); tick calibration trusts only exact tick descriptions; the
   same words sent again after 10 minutes are spoken again.
+  v1.2: خاموشی کے اوقات (quiet hours, default بند/off — آپ خود آن کریں،
+  شروع/ختم کا وقت سیٹنگ سے) اور فون کے Do Not Disturb کا احترام
+  (default آن)۔ خاموشی میں آیا پیغام بعد میں اکٹھا نہیں بولا جاتا؛
+  «آواز ٹیسٹ کرو» پھر بھی بولتا ہے کیونکہ وہ آپ نے خود دبایا ہے۔
+  v1.2 quiet hours (opt-in, off by default) + Do Not Disturb respect
+  (on by default); messages in the window are dropped, not batch-spoken
+  later; the explicit voice test still speaks.
 - Kotlin, framework Views only — no AndroidX, no Compose, no network library.

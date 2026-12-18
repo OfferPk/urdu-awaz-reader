@@ -18,6 +18,7 @@ import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
+import pk.offer.urduawaz.core.QuietHours
 
 /**
  * Urdu main screen: big on/off, permission status + guidance, speech
@@ -32,6 +33,9 @@ class MainActivity : Activity() {
     private lateinit var urduOnlySwitch: Switch
     private lateinit var floatingSwitch: Switch
     private lateinit var rateLabel: TextView
+    private lateinit var quietLabel: TextView
+    private lateinit var quietSwitch: Switch
+    private lateinit var dndSwitch: Switch
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -231,6 +235,47 @@ class MainActivity : Activity() {
             )
         )
 
+        root.addView(label("خاموشی کے اوقات (رات کو آواز بند)", 20f, bold = true))
+        quietSwitch = Switch(this).apply {
+            text = "خاموشی کے اوقات آن کرو"
+            textSize = 17f
+            isChecked = Settings.quietEnabled(this@MainActivity)
+            setPadding(0, dp(10), 0, dp(4))
+            setOnCheckedChangeListener { _, checked ->
+                Settings.setQuietEnabled(this@MainActivity, checked)
+                refresh()
+            }
+        }
+        root.addView(quietSwitch)
+        quietLabel = label("", 16f)
+        root.addView(quietLabel)
+        root.addView(actionButton("شروع کا وقت ایک گھنٹہ آگے کرو") {
+            Settings.setQuietStartHour(this, Settings.quietStartHour(this) + 1)
+            refresh()
+        })
+        root.addView(actionButton("ختم کا وقت ایک گھنٹہ آگے کرو") {
+            Settings.setQuietEndHour(this, Settings.quietEndHour(this) + 1)
+            refresh()
+        })
+        root.addView(
+            label(
+                "مثال: شروع 23:00 اور ختم 07:00 ہو تو رات بھر آواز نہیں آئے گی۔ " +
+                    "اس دوران آنے والا پیغام بعد میں اکٹھا نہیں بولا جائے گا۔ " +
+                    "یہ پہلے سے بند ہے؛ آپ خود آن کریں تو ہی خاموشی ہوگی۔",
+                14f
+            )
+        )
+        dndSwitch = Switch(this).apply {
+            text = "فون کے «پریشان نہ کرو» (Do Not Disturb) کا احترام کرو"
+            textSize = 17f
+            isChecked = Settings.respectDnd(this@MainActivity)
+            setPadding(0, dp(14), 0, dp(4))
+            setOnCheckedChangeListener { _, checked ->
+                Settings.setRespectDnd(this@MainActivity, checked)
+            }
+        }
+        root.addView(dndSwitch)
+
         root.addView(
             label(
                 "نوٹ: پیغام کا متن نہ محفوظ ہوتا ہے نہ کہیں بھیجا جاتا ہے۔ " +
@@ -330,6 +375,18 @@ class MainActivity : Activity() {
         }
 
         rateLabel.text = rateText(Settings.speechRate(this))
+        if (::quietLabel.isInitialized) {
+            quietLabel.text = "خاموشی: " +
+                QuietHours.hourLabel(Settings.quietStartHour(this)) + " سے " +
+                QuietHours.hourLabel(Settings.quietEndHour(this)) + " تک" +
+                if (Settings.quietEnabled(this)) " (آن)" else " (بند)"
+            if (::quietSwitch.isInitialized &&
+                quietSwitch.isChecked != Settings.quietEnabled(this)
+            ) quietSwitch.isChecked = Settings.quietEnabled(this)
+            if (::dndSwitch.isInitialized &&
+                dndSwitch.isChecked != Settings.respectDnd(this)
+            ) dndSwitch.isChecked = Settings.respectDnd(this)
+        }
         if (::urduOnlySwitch.isInitialized) urduOnlySwitch.isChecked = Settings.urduOnly(this)
         if (::floatingSwitch.isInitialized) {
             val floatingOn = Settings.floatingButton(this) && AndroidSettings.canDrawOverlays(this)
