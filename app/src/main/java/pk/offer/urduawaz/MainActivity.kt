@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
+import android.os.PowerManager
 import android.provider.Settings as AndroidSettings
 import android.speech.tts.TextToSpeech
 import android.view.Gravity
@@ -18,6 +19,7 @@ import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
+import pk.offer.urduawaz.core.GuidanceLogic
 import pk.offer.urduawaz.core.QuietHours
 
 /**
@@ -38,6 +40,8 @@ class MainActivity : Activity() {
     private lateinit var dndSwitch: Switch
     private lateinit var pitchLabel: TextView
     private lateinit var voiceLabel: TextView
+    private lateinit var batteryText: TextView
+    private lateinit var nextStepText: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -168,6 +172,23 @@ class MainActivity : Activity() {
                 14f
             )
         )
+
+        root.addView(
+            actionButton("۴۔ بیٹری کی پابندی ختم کرو") {
+                openBatterySettings()
+            }
+        )
+        batteryText = label("", 16f)
+        root.addView(batteryText)
+        root.addView(
+            label(
+                "کچھ فون بیٹری بچانے کے لیے پیچھے چلتی ایپ بند کر دیتے ہیں، پھر پیغام آئے تو آواز نہیں آتی۔ " +
+                    "فہرست میں «اردو آواز» چن کر «پابندی نہ لگاؤ / Unrestricted» کر دیں۔",
+                14f
+            )
+        )
+        nextStepText = label("", 17f, bold = true)
+        root.addView(nextStepText)
 
         root.addView(label("چیٹ کا نام", 20f, bold = true))
         root.addView(
@@ -345,6 +366,28 @@ class MainActivity : Activity() {
     private fun pitchText(pitch: Float): String =
         "اتار چڑھاؤ: " + String.format("%.2f", pitch) + " گنا (1.00 عام ہے)"
 
+    private fun isBatteryUnrestricted(): Boolean {
+        return try {
+            val pm = getSystemService(PowerManager::class.java)
+            pm?.isIgnoringBatteryOptimizations(packageName) == true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun openBatterySettings() {
+        // Settings-list intent: no new manifest permission needed.
+        try {
+            startActivity(Intent(AndroidSettings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        } catch (_: Exception) {
+            try {
+                startActivity(Intent(AndroidSettings.ACTION_BATTERY_SAVER_SETTINGS))
+            } catch (_: Exception) {
+                startActivity(Intent(AndroidSettings.ACTION_SETTINGS))
+            }
+        }
+    }
+
     private fun openTtsSettings() {
         val install = Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA)
         val settings = Intent("com.android.settings.TTS_SETTINGS")
@@ -412,6 +455,26 @@ class MainActivity : Activity() {
             "نوٹیفکیشن رسائی: " + if (notif) "مل گئی ✓" else "ابھی نہیں ملی ✗" +
                 "\nچیٹ پڑھنے کی اجازت: " + if (access) "مل گئی ✓" else "ابھی نہیں ملی ✗" +
                 "\nچیٹ کا نام: " + Settings.chatName(this)
+        if (::batteryText.isInitialized) {
+            val battery = isBatteryUnrestricted()
+            batteryText.text = "بیٹری پابندی: " +
+                if (battery) "ختم ہے ✓ ایپ پیچھے چلتی رہے گی"
+                else "لگی ہوئی ہے ✗ فون ایپ بند کر سکتا ہے"
+            if (::nextStepText.isInitialized) {
+                val voiceReady =
+                    SpeechEngine.urduVoiceStatus == UrduVoiceStatus.READY
+                val done = GuidanceLogic.completedCount(notif, access, voiceReady, battery)
+                nextStepText.text = "تیاری: " + done + "/۴ مکمل — " + when (
+                    GuidanceLogic.nextStep(notif, access, voiceReady, battery)
+                ) {
+                    GuidanceLogic.Step.NOTIFICATION_ACCESS -> "اگلا قدم: بٹن ۱ سے نوٹیفکیشن رسائی دیں"
+                    GuidanceLogic.Step.ACCESSIBILITY -> "اگلا قدم: بٹن ۲ سے چیٹ پڑھنے کی اجازت دیں"
+                    GuidanceLogic.Step.URDU_VOICE -> "اگلا قدم: بٹن ۳ سے اردو آواز لگائیں"
+                    GuidanceLogic.Step.BATTERY -> "اگلا قدم: بٹن ۴ سے بیٹری پابندی ختم کریں"
+                    GuidanceLogic.Step.DONE -> "سب تیار ہے ✓ اب Muse کا پیغام سنائی دے گا"
+                }
+            }
+        }
 
         voiceStatusText.text = when (SpeechEngine.urduVoiceStatus) {
             UrduVoiceStatus.READY -> "اردو آواز: موجود ہے ✓"

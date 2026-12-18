@@ -105,7 +105,7 @@ Never replace it.
 
 ## ورژن — Version
 
-- v1.3, versionCode 4, package `pk.offer.urduawaz`, minSdk 26, targetSdk 34.
+- v1.4, versionCode 5, package `pk.offer.urduawaz`, minSdk 26, targetSdk 34.
   v1.1 mazbooti: quoted reply mein sirf jawab parha jata hai (naqal shuda
   purana پیغام nahi), "Muse fans" jaisi group chat kabhi match nahi hoti,
   notification mein bhejne wala Muse na ho to khamoshi, photo/voice/call/
@@ -131,4 +131,8 @@ Never replace it.
   v1.3 voice polish: pitch, Urdu voice choice, repeat-last-message
   (last message kept in memory only, never stored), short pause
   between parts of a long report.
+  v1.4: بیٹری پابندی کی رہنمائی اور تیاری کی حالت (اگلا قدم) تاکہ فون
+  پیچھے چلتی ایپ بند نہ کرے۔ کوئی نئی اجازت نہیں مانگی گئی۔
+  v1.4 battery/background guidance + setup progress (next step);
+  no new permission declared.
 - Kotlin, framework Views only — no AndroidX, no Compose, no network library.
