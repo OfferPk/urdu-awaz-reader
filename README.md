@@ -108,7 +108,7 @@ Never replace it.
 
 ## ورژن — Version
 
-- v1.9, versionCode 10, package `pk.offer.urduawaz`, minSdk 26, targetSdk 34.
+- v2.0, versionCode 11, package `pk.offer.urduawaz`, minSdk 26, targetSdk 34.
   v1.1 mazbooti: quoted reply mein sirf jawab parha jata hai (naqal shuda
   purana پیغام nahi), "Muse fans" jaisi group chat kabhi match nahi hoti,
   notification mein bhejne wala Muse na ho to khamoshi, photo/voice/call/
@@ -164,4 +164,8 @@ Never replace it.
   v1.9: لمبی رپورٹ روک کر پھر وہیں سے سنائی جا سکتی ہے، اور موجودہ حصہ
   چھوڑ کر اگلا حصہ بھی سنایا جا سکتا ہے۔ قطار صرف یادداشت میں رہتی ہے۔
   v1.9 pause/resume/skip for long reports (queue in memory only).
+  v2.0: فون یا واٹس ایپ کال کے دوران رپورٹ نہیں بولتی؛ قطار رک جاتی ہے
+  اور کال ختم ہوتے ہی خود پھر سنائی دینے لگتی ہے۔
+  v2.0 call-state silence: speech holds during a phone/WhatsApp call
+  and resumes automatically when the call ends.
 - Kotlin, framework Views only — no AndroidX, no Compose, no network library.

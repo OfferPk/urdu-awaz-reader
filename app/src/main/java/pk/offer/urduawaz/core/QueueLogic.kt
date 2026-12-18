@@ -49,6 +49,15 @@ class QueueLogic {
     }
 
     /**
+     * Hold the queue before anything is queued (call-state silence):
+     * chunks enqueued while held wait instead of speaking.
+     */
+    @Synchronized
+    fun hold() {
+        paused = true
+    }
+
+    /**
      * Resume: re-speak the paused chunk from its start (TTS cannot resume
      * mid-utterance), or start the next waiting chunk.
      */
