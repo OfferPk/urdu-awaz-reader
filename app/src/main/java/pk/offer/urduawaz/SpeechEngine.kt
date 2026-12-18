@@ -3,9 +3,13 @@ package pk.offer.urduawaz
 import android.app.NotificationManager
 import android.content.Context
 import android.media.AudioAttributes
+import android.media.AudioManager
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import pk.offer.urduawaz.core.CallLogic
 import pk.offer.urduawaz.core.QueueLogic
 import pk.offer.urduawaz.core.QuietHours
 import pk.offer.urduawaz.core.SharedDedupe
@@ -48,6 +52,50 @@ object SpeechEngine {
     // Incremented on pause/skip/stop so the utterance callback of the
     // interrupted chunk cannot advance the queue behind our back.
     private var generation = 0L
+
+    // Call-state silence (v2.0): held by a call vs paused by babar.
+    // A call ending must never undo babar's own pause.
+    private var pausedByCall = false
+    private var pausedByUser = false
+    private val callHandler = Handler(Looper.getMainLooper())
+    private var callPollScheduled = false
+
+    private fun isCallActive(context: Context): Boolean = try {
+        val am = context.getSystemService(AudioManager::class.java)
+        am != null && CallLogic.isCallActive(am.mode)
+    } catch (_: Exception) {
+        false // Never crash or silence forever on an audio query failure.
+    }
+
+    /** Poll call state while speaking or held; auto-pause/resume. */
+    @Synchronized
+    private fun scheduleCallPoll() {
+        if (callPollScheduled) return
+        if (!queue.isSpeaking() && !pausedByCall) return
+        callPollScheduled = true
+        callHandler.postDelayed({
+            synchronized(this) {
+                callPollScheduled = false
+                val context = ttsContext ?: return@synchronized
+                val callActive = isCallActive(context)
+                if (callActive && queue.isSpeaking() && !pausedByUser) {
+                    queue.pause()
+                    pausedByCall = true
+                    generation++
+                    tts?.stop()
+                    notifySpeaking()
+                } else if (!callActive && pausedByCall && !pausedByUser) {
+                    pausedByCall = false
+                    val chunk = queue.resume()
+                    notifySpeaking()
+                    if (chunk != null && ready) {
+                        speakChunk(context, chunk, withBreath = false)
+                    }
+                }
+                scheduleCallPoll()
+            }
+        }, CALL_POLL_MS)
+    }
 
     fun setSpeakingListener(listener: ((Boolean, Int) -> Unit)?) {
         speakingListener = listener
@@ -224,6 +272,13 @@ object SpeechEngine {
         // Quiet hours / Do Not Disturb: drop (already dedupe-marked, so
         // it is not batch-spoken when the window ends).
         if (isQuietNow(context)) return false
+        // Call-state silence: hold the queue (memory only) instead of
+        // speaking over a phone/WhatsApp call; resumes when it ends.
+        if (isCallActive(context) && !pausedByUser) {
+            queue.hold()
+            pausedByCall = true
+            scheduleCallPoll()
+        }
         // Only a message actually accepted for speaking becomes the
         // repeat-last text; a dropped one was never heard (v1.8 audit).
         val accepted = enqueue(context, clean)
@@ -282,10 +337,12 @@ object SpeechEngine {
     }
 
     private fun speakNow(context: Context, cleanText: String) {
+        ttsContext = context.applicationContext
         val chunks = TextLogic.chunkForSpeech(cleanText)
         val first = queue.enqueueChunks(chunks)
         notifySpeaking()
         if (first != null) speakChunk(context, first, withBreath = false)
+        scheduleCallPoll()
     }
 
     private fun speakChunk(context: Context, chunk: String, withBreath: Boolean) {
@@ -326,6 +383,7 @@ object SpeechEngine {
     @Synchronized
     fun pause(): Boolean {
         if (!queue.pause()) return false
+        pausedByUser = true
         generation++
         tts?.stop()
         notifySpeaking()
@@ -334,6 +392,9 @@ object SpeechEngine {
 
     @Synchronized
     fun resume(context: Context): Boolean {
+        // Explicit press wins over a call hold too.
+        pausedByUser = false
+        pausedByCall = false
         init(context, force = true)
         val chunk = queue.resume() ?: run {
             notifySpeaking()
@@ -360,9 +421,13 @@ object SpeechEngine {
     @Synchronized
     fun stop() {
         generation++
+        pausedByCall = false
+        pausedByUser = false
         pending.clear()
         queue.reset()
         tts?.stop()
         notifySpeaking()
     }
+
+    private const val CALL_POLL_MS = 4_000L
 }
