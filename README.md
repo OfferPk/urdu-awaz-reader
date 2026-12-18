@@ -105,7 +105,7 @@ Never replace it.
 
 ## ورژن — Version
 
-- v1.6, versionCode 7, package `pk.offer.urduawaz`, minSdk 26, targetSdk 34.
+- v1.7, versionCode 8, package `pk.offer.urduawaz`, minSdk 26, targetSdk 34.
   v1.1 mazbooti: quoted reply mein sirf jawab parha jata hai (naqal shuda
   purana پیغام nahi), "Muse fans" jaisi group chat kabhi match nahi hoti,
   notification mein bhejne wala Muse na ho to khamoshi, photo/voice/call/
@@ -143,4 +143,8 @@ Never replace it.
   اور کتنے حصے باقی ہیں۔
   v1.6 speaking indicator: the main screen shows whether the app is
   speaking now and how many parts remain.
+  v1.7: دوبارہ سنانے والا بٹن تب ہی روشن ہوتا ہے جب کوئی پیغام سنایا جا
+  چکا ہو؛ تیاری فیصد میں بھی نظر آتی ہے؛ ورژن نیچے لکھا نظر آتا ہے۔
+  v1.7 repeat button lights up only after a message was spoken, setup
+  progress also as a percentage, version shown at the bottom.
 - Kotlin, framework Views only — no AndroidX, no Compose, no network library.

@@ -45,6 +45,7 @@ class MainActivity : Activity() {
     private lateinit var nextStepText: TextView
     private lateinit var checklistText: TextView
     private lateinit var speakingText: TextView
+    private lateinit var repeatButton: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -144,13 +145,12 @@ class MainActivity : Activity() {
             }
         )
 
-        root.addView(
-            actionButton("آخری پیغام دوبارہ سناؤ") {
-                if (!SpeechEngine.repeatLast(this)) {
-                    Toast.makeText(this, "ابھی کوئی پیغام نہیں سنایا گیا", Toast.LENGTH_SHORT).show()
-                }
+        repeatButton = actionButton("آخری پیغام دوبارہ سناؤ") {
+            if (!SpeechEngine.repeatLast(this)) {
+                Toast.makeText(this, "ابھی کوئی پیغام نہیں سنایا گیا", Toast.LENGTH_SHORT).show()
             }
-        )
+        }
+        root.addView(repeatButton)
 
         root.addView(label("تیاری کی فہرست", 20f, bold = true))
         checklistText = label("", 18f)
@@ -363,6 +363,11 @@ class MainActivity : Activity() {
             )
         )
 
+        val versionName = try {
+            packageManager.getPackageInfo(packageName, 0).versionName
+        } catch (_: Exception) { "?" }
+        root.addView(label("ورژن: " + versionName, 14f))
+
         setContentView(ScrollView(this).apply { addView(root) })
     }
 
@@ -454,6 +459,11 @@ class MainActivity : Activity() {
     }
 
     private fun refreshSpeaking() {
+        if (::repeatButton.isInitialized) {
+            val hasLast = SpeechEngine.hasLastSpoken()
+            repeatButton.isEnabled = hasLast
+            repeatButton.alpha = if (hasLast) 1f else 0.45f
+        }
         if (!::speakingText.isInitialized) return
         speakingText.text = if (SpeechEngine.isSpeaking() || SpeechEngine.queuedParts() > 0) {
             "ابھی بول رہی ہے… (باقی حصے: " + SpeechEngine.queuedParts() + ")"
@@ -485,7 +495,9 @@ class MainActivity : Activity() {
                 val voiceReady =
                     SpeechEngine.urduVoiceStatus == UrduVoiceStatus.READY
                 val done = GuidanceLogic.completedCount(notif, access, voiceReady, battery)
-                nextStepText.text = "تیاری: " + done + "/۴ مکمل — " + when (
+                nextStepText.text = "تیاری: " + done + "/۴ مکمل (" +
+                    UiLogic.progressPercent(notif, access, voiceReady, battery) +
+                    "٪) — " + when (
                     GuidanceLogic.nextStep(notif, access, voiceReady, battery)
                 ) {
                     GuidanceLogic.Step.NOTIFICATION_ACCESS -> "اگلا قدم: بٹن ۱ سے نوٹیفکیشن رسائی دیں"
