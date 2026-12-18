@@ -105,7 +105,7 @@ Never replace it.
 
 ## ورژن — Version
 
-- v1.4, versionCode 5, package `pk.offer.urduawaz`, minSdk 26, targetSdk 34.
+- v1.5, versionCode 6, package `pk.offer.urduawaz`, minSdk 26, targetSdk 34.
   v1.1 mazbooti: quoted reply mein sirf jawab parha jata hai (naqal shuda
   purana پیغام nahi), "Muse fans" jaisi group chat kabhi match nahi hoti,
   notification mein bhejne wala Muse na ho to khamoshi, photo/voice/call/
@@ -135,4 +135,8 @@ Never replace it.
   پیچھے چلتی ایپ بند نہ کرے۔ کوئی نئی اجازت نہیں مانگی گئی۔
   v1.4 battery/background guidance + setup progress (next step);
   no new permission declared.
+  v1.5: بڑے بٹن اور سوئچ، رات والا انداز (dark mode، فون کی سیٹنگ کے
+  ساتھ)، اور تیاری کی فہرست جس میں ہر قدم پر ✓/✗ اور اگلا قدم نظر آتا ہے۔
+  v1.5 Urdu UI polish: larger touch targets, dark mode following the
+  phone, live setup checklist with a tick/cross per step.
 - Kotlin, framework Views only — no AndroidX, no Compose, no network library.
