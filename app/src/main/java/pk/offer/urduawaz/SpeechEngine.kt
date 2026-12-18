@@ -42,7 +42,12 @@ object SpeechEngine {
     private var speakingListener: ((Boolean, Int) -> Unit)? = null
 
     fun isSpeaking(): Boolean = queue.isSpeaking()
+    fun isPaused(): Boolean = queue.isPaused()
     fun queuedParts(): Int = queue.activeCount() + pending.size
+
+    // Incremented on pause/skip/stop so the utterance callback of the
+    // interrupted chunk cannot advance the queue behind our back.
+    private var generation = 0L
 
     fun setSpeakingListener(listener: ((Boolean, Int) -> Unit)?) {
         speakingListener = listener
@@ -145,6 +150,7 @@ object SpeechEngine {
         }
         lastInitAttemptMillis = now
         val appContext = context.applicationContext
+        ttsContext = appContext
         tts = TextToSpeech(appContext) { result -> onEngineInit(appContext, result) }
     }
 
@@ -163,17 +169,9 @@ object SpeechEngine {
         )
         engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) {}
-            override fun onDone(utteranceId: String?) {
-                if (utteranceId?.startsWith("urdu-awaz-pause-") != true) {
-                    queue.onFinished(); notifySpeaking()
-                }
-            }
+            override fun onDone(utteranceId: String?) = onUtteranceEnded(utteranceId)
             @Deprecated("Deprecated in Java")
-            override fun onError(utteranceId: String?) {
-                if (utteranceId?.startsWith("urdu-awaz-pause-") != true) {
-                    queue.onFinished(); notifySpeaking()
-                }
-            }
+            override fun onError(utteranceId: String?) = onUtteranceEnded(utteranceId)
         })
         val urduPakistan = Locale("ur", "PK")
         when (engine.isLanguageAvailable(urduPakistan)) {
@@ -197,6 +195,11 @@ object SpeechEngine {
         ready = urduVoiceStatus == UrduVoiceStatus.READY
         if (ready) applyVoice(appContext)
         if (ready) {
+            // A chunk resumed/skipped-to while the engine restarted.
+            val current = queue.currentChunk()
+            if (current != null && !queue.isPaused()) {
+                speakChunk(appContext, current, withBreath = false)
+            }
             val queued = pending.toList()
             pending.clear()
             queued.forEach { speakNow(appContext, it) }
@@ -279,28 +282,84 @@ object SpeechEngine {
     }
 
     private fun speakNow(context: Context, cleanText: String) {
+        val chunks = TextLogic.chunkForSpeech(cleanText)
+        val first = queue.enqueueChunks(chunks)
+        notifySpeaking()
+        if (first != null) speakChunk(context, first, withBreath = false)
+    }
+
+    private fun speakChunk(context: Context, chunk: String, withBreath: Boolean) {
         val engine = tts ?: return
         engine.setSpeechRate(Settings.speechRate(context))
         engine.setPitch(Settings.speechPitch(context))
-        val chunks = TextLogic.chunkForSpeech(cleanText)
-        queue.onQueued(chunks.size)
-        notifySpeaking()
-        chunks.forEachIndexed { index, chunk ->
-            if (index > 0) {
-                // Short breath between parts of a long report.
-                engine.playSilentUtterance(
-                    350L, TextToSpeech.QUEUE_ADD,
-                    "urdu-awaz-pause-" + utteranceCounter.incrementAndGet()
-                )
-            }
-            val id = "urdu-awaz-" + utteranceCounter.incrementAndGet()
-            engine.speak(chunk, TextToSpeech.QUEUE_ADD, Bundle(), id)
+        if (withBreath) {
+            // Short breath between parts of a long report.
+            engine.playSilentUtterance(
+                350L, TextToSpeech.QUEUE_ADD,
+                "urdu-awaz-pause-" + utteranceCounter.incrementAndGet()
+            )
         }
+        val id = "urdu-awaz-" + generation + "-" + utteranceCounter.incrementAndGet()
+        engine.speak(chunk, TextToSpeech.QUEUE_ADD, Bundle(), id)
+    }
+
+    @Synchronized
+    private fun onUtteranceEnded(utteranceId: String?) {
+        if (utteranceId == null || utteranceId.startsWith("urdu-awaz-pause-")) return
+        val endedGeneration = utteranceId.removePrefix("urdu-awaz-")
+            .substringBefore("-").toLongOrNull()
+        // Callback of a chunk interrupted by pause/skip/stop: ignore it,
+        // it must not advance the queue.
+        if (endedGeneration != generation) return
+        val appContext = ttsContext ?: return
+        val next = queue.onChunkFinished()
+        notifySpeaking()
+        if (next != null) speakChunk(appContext, next, withBreath = true)
+    }
+
+    // Application context remembered for utterance callbacks, which
+    // arrive without one. Settings reads only; no message text.
+    @Volatile
+    private var ttsContext: Context? = null
+
+    /** Pause a long report; resume re-speaks the current part. */
+    @Synchronized
+    fun pause(): Boolean {
+        if (!queue.pause()) return false
+        generation++
+        tts?.stop()
+        notifySpeaking()
+        return true
+    }
+
+    @Synchronized
+    fun resume(context: Context): Boolean {
+        init(context, force = true)
+        val chunk = queue.resume() ?: run {
+            notifySpeaking()
+            return false
+        }
+        notifySpeaking()
+        if (ready) speakChunk(context, chunk, withBreath = false)
+        return true
+    }
+
+    /** Skip only the part being spoken; the rest continues. */
+    @Synchronized
+    fun skipCurrent(context: Context): Boolean {
+        if (queue.activeCount() == 0) return false
+        generation++
+        tts?.stop()
+        val next = queue.skipCurrent()
+        notifySpeaking()
+        if (next != null && ready) speakChunk(context, next, withBreath = false)
+        return true
     }
 
     /** Immediate silence: stop current speech and clear the queue. */
     @Synchronized
     fun stop() {
+        generation++
         pending.clear()
         queue.reset()
         tts?.stop()

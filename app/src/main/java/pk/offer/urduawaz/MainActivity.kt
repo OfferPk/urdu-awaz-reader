@@ -137,6 +137,24 @@ class MainActivity : Activity() {
 
         root.addView(actionButton("آواز بند کرو (ابھی چپ)") { SpeechEngine.stop() })
         root.addView(
+            actionButton("روکو / پھر سناؤ (لمبی رپورٹ)") {
+                if (SpeechEngine.isPaused()) {
+                    SpeechEngine.resume(this)
+                } else if (!SpeechEngine.pause()) {
+                    Toast.makeText(this, "ابھی کچھ نہیں بول رہی", Toast.LENGTH_SHORT).show()
+                }
+                refreshSpeaking()
+            }
+        )
+        root.addView(
+            actionButton("یہ حصہ چھوڑ دو، اگلا سناؤ") {
+                if (!SpeechEngine.skipCurrent(this)) {
+                    Toast.makeText(this, "ابھی کچھ نہیں بول رہی", Toast.LENGTH_SHORT).show()
+                }
+                refreshSpeaking()
+            }
+        )
+        root.addView(
             actionButton("آواز ٹیسٹ کرو") {
                 SpeechEngine.speakTest(
                     this,
@@ -465,10 +483,12 @@ class MainActivity : Activity() {
             repeatButton.alpha = if (hasLast) 1f else 0.45f
         }
         if (!::speakingText.isInitialized) return
-        speakingText.text = if (SpeechEngine.isSpeaking() || SpeechEngine.queuedParts() > 0) {
-            "ابھی بول رہی ہے… (باقی حصے: " + SpeechEngine.queuedParts() + ")"
-        } else {
-            "ابھی خاموش ہے"
+        speakingText.text = when {
+            SpeechEngine.isPaused() ->
+                "رکی ہوئی ہے — «پھر سناؤ» دبائیں (باقی حصے: " + SpeechEngine.queuedParts() + ")"
+            SpeechEngine.isSpeaking() || SpeechEngine.queuedParts() > 0 ->
+                "ابھی بول رہی ہے… (باقی حصے: " + SpeechEngine.queuedParts() + ")"
+            else -> "ابھی خاموش ہے"
         }
     }
 

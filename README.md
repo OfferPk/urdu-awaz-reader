@@ -108,7 +108,7 @@ Never replace it.
 
 ## ورژن — Version
 
-- v1.8, versionCode 9, package `pk.offer.urduawaz`, minSdk 26, targetSdk 34.
+- v1.9, versionCode 10, package `pk.offer.urduawaz`, minSdk 26, targetSdk 34.
   v1.1 mazbooti: quoted reply mein sirf jawab parha jata hai (naqal shuda
   purana پیغام nahi), "Muse fans" jaisi group chat kabhi match nahi hoti,
   notification mein bhejne wala Muse na ho to khamoshi, photo/voice/call/
@@ -161,4 +161,7 @@ Never replace it.
   future-timestamped notification cannot silence later messages; short
   Urdu replies ("جی") are spoken; long-report chunks cut at the latest
   sentence boundary so pauses are fewer.
+  v1.9: لمبی رپورٹ روک کر پھر وہیں سے سنائی جا سکتی ہے، اور موجودہ حصہ
+  چھوڑ کر اگلا حصہ بھی سنایا جا سکتا ہے۔ قطار صرف یادداشت میں رہتی ہے۔
+  v1.9 pause/resume/skip for long reports (queue in memory only).
 - Kotlin, framework Views only — no AndroidX, no Compose, no network library.
