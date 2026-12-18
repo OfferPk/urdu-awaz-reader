@@ -36,6 +36,8 @@ class MainActivity : Activity() {
     private lateinit var quietLabel: TextView
     private lateinit var quietSwitch: Switch
     private lateinit var dndSwitch: Switch
+    private lateinit var pitchLabel: TextView
+    private lateinit var voiceLabel: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -114,6 +116,14 @@ class MainActivity : Activity() {
                     this,
                     "السلام علیکم۔ یہ اردو آواز کا امتحان ہے۔ اب Muse کی رپورٹ آپ کو سنائی دے گی۔"
                 )
+            }
+        )
+
+        root.addView(
+            actionButton("آخری پیغام دوبارہ سناؤ") {
+                if (!SpeechEngine.repeatLast(this)) {
+                    Toast.makeText(this, "ابھی کوئی پیغام نہیں سنایا گیا", Toast.LENGTH_SHORT).show()
+                }
             }
         )
 
@@ -199,6 +209,43 @@ class MainActivity : Activity() {
             })
         }
         root.addView(rateBar)
+
+        root.addView(label("آواز کا اتار چڑھاؤ", 20f, bold = true))
+        pitchLabel = label("", 16f)
+        root.addView(pitchLabel)
+        val pitchBar = SeekBar(this).apply {
+            max = 100
+            progress = ((Settings.speechPitch(this@MainActivity) - 0.8f) / 0.4f * 100)
+                .toInt().coerceIn(0, 100)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    val pitch = 0.8f + progress / 100f * 0.4f
+                    Settings.setSpeechPitch(this@MainActivity, pitch)
+                    pitchLabel.text = pitchText(Settings.speechPitch(this@MainActivity))
+                }
+                override fun onStartTrackingTouch(bar: SeekBar?) {}
+                override fun onStopTrackingTouch(bar: SeekBar?) {}
+            })
+        }
+        root.addView(pitchBar)
+
+        root.addView(label("اردو آواز کا انتخاب", 20f, bold = true))
+        voiceLabel = label("", 16f)
+        root.addView(voiceLabel)
+        root.addView(
+            actionButton("دوسری اردو آواز لگاؤ") {
+                val name = SpeechEngine.cycleVoice(this)
+                if (name == null) {
+                    Toast.makeText(
+                        this, "اس فون میں ایک ہی اردو آواز ہے یا آواز تیار نہیں",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                } else {
+                    SpeechEngine.speakTest(this, "یہ نئی اردو آواز ہے۔")
+                }
+                refresh()
+            }
+        )
 
         urduOnlySwitch = Switch(this).apply {
             text = "صرف اردو حروف والے پیغام پڑھو"
@@ -295,6 +342,9 @@ class MainActivity : Activity() {
     private fun rateText(rate: Float): String =
         "رفتار: " + String.format("%.2f", rate) + " گنا"
 
+    private fun pitchText(pitch: Float): String =
+        "اتار چڑھاؤ: " + String.format("%.2f", pitch) + " گنا (1.00 عام ہے)"
+
     private fun openTtsSettings() {
         val install = Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA)
         val settings = Intent("com.android.settings.TTS_SETTINGS")
@@ -375,6 +425,19 @@ class MainActivity : Activity() {
         }
 
         rateLabel.text = rateText(Settings.speechRate(this))
+        if (::pitchLabel.isInitialized) {
+            pitchLabel.text = pitchText(Settings.speechPitch(this))
+        }
+        if (::voiceLabel.isInitialized) {
+            val names = SpeechEngine.urduVoiceNames()
+            val chosen = Settings.voiceName(this)
+            voiceLabel.text = when {
+                names.isEmpty() -> "اردو آوازیں: جانچ ہو رہی ہے یا کوئی نہیں ملی"
+                chosen != null && chosen in names ->
+                    "منتخب آواز: " + chosen + " (کل " + names.size + " اردو آوازیں)"
+                else -> "منتخب آواز: فون کی عام اردو آواز (کل " + names.size + " اردو آوازیں)"
+            }
+        }
         if (::quietLabel.isInitialized) {
             quietLabel.text = "خاموشی: " +
                 QuietHours.hourLabel(Settings.quietStartHour(this)) + " سے " +
