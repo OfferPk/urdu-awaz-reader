@@ -90,6 +90,9 @@ in settings, default `Muse`) is ever read.
 - عام طور پر صرف اردو حروف والے پیغام بولے جاتے ہیں (رومن اردو اردو آواز
   میں عجیب لگتی ہے)؛ یہ سیٹنگ بند کی جا سکتی ہے۔
 - صرف سادہ واٹس ایپ (`com.whatsapp`)؛ واٹس ایپ بزنس شامل نہیں۔
+- اگر آپ نے ابھی وہی الفاظ بھیجے ہوں اور Muse کا جواب بھی بالکل وہی ہو
+  تو وہ جواب خاموش رہ سکتا ہے — آپ کے اپنے ببل کو غلطی سے بولنے کے
+  خطرے کے مقابلے میں یہ خاموشی جان بوجھ کر رکھی گئی ہے۔
 - اصل فون پر امتحان باقی ہے — یہاں کوئی دعویٰ نہیں کہ فون پر آزمایا گیا۔
 
 ## دستخط — Signing
@@ -105,7 +108,7 @@ Never replace it.
 
 ## ورژن — Version
 
-- v1.7, versionCode 8, package `pk.offer.urduawaz`, minSdk 26, targetSdk 34.
+- v1.8, versionCode 9, package `pk.offer.urduawaz`, minSdk 26, targetSdk 34.
   v1.1 mazbooti: quoted reply mein sirf jawab parha jata hai (naqal shuda
   purana پیغام nahi), "Muse fans" jaisi group chat kabhi match nahi hoti,
   notification mein bhejne wala Muse na ho to khamoshi, photo/voice/call/
@@ -147,4 +150,15 @@ Never replace it.
   چکا ہو؛ تیاری فیصد میں بھی نظر آتی ہے؛ ورژن نیچے لکھا نظر آتا ہے۔
   v1.7 repeat button lights up only after a message was spoken, setup
   progress also as a percentage, version shown at the bottom.
+  v1.8: چیٹ کی فہرست میں لگی Muse والی قطار یا کسی اور چیٹ کے اوپر والا
+  «Muse» ببل اب کھلی چیٹ نہیں سمجھا جاتا (واپس والا بٹن یا اصل اوپر والی
+  پٹی ضروری ہے)؛ مستقبل کے وقت والی نوٹیفکیشن بعد کے پیغام خاموش نہیں
+  کر سکتی؛ چھوٹا اردو جواب («جی») بھی بولا جاتا ہے؛ لمبی رپورٹ کے حصے
+  بھرے ہوئے کٹتے ہیں تاکہ وقفے کم ہوں۔
+  v1.8 audit hardening: a pinned Muse row on the chat list (or a "Muse"
+  bubble atop another chat) is no longer mistaken for the open chat —
+  a header back button or a true toolbar title is required; a
+  future-timestamped notification cannot silence later messages; short
+  Urdu replies ("جی") are spoken; long-report chunks cut at the latest
+  sentence boundary so pauses are fewer.
 - Kotlin, framework Views only — no AndroidX, no Compose, no network library.

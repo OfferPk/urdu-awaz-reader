@@ -54,8 +54,10 @@ object TextLogic {
      * Is this text mainly Urdu script? Babar's reports are Urdu script;
      * speaking Roman Urdu with an ur-PK voice sounds wrong, so by default
      * only Urdu-script text is spoken (a setting can turn this off).
-     * Rule: at least 3 Urdu letters, and Urdu letters are at least 20% of
-     * all letters (so a report mentioning "PR 123" still counts as Urdu).
+     * Rule: at least 2 Urdu letters (a short reply like "جی" is a real
+     * message; v1.8 audit found >=3 silently dropped it), and Urdu
+     * letters are at least 20% of all letters (so a report mentioning
+     * "PR 123" still counts as Urdu).
      */
     fun isMainlyUrduScript(text: String): Boolean {
         var urdu = 0
@@ -66,7 +68,7 @@ object TextLogic {
                 if (isUrduLetter(c)) urdu++
             }
         }
-        if (urdu < 3 || letters == 0) return false
+        if (urdu < 2 || letters == 0) return false
         return urdu * 5 >= letters
     }
 
@@ -89,7 +91,9 @@ object TextLogic {
             when {
                 c == '\n' || c == '\r' -> sb.append("۔ ")
                 isUrduLetter(c) || c.isLetterOrDigit() || c.isWhitespace() -> sb.append(c)
-                c in "۔؟!،؛:.-()/%" -> sb.append(c)
+                // + = < > carry meaning ("+92", "5 > 3"); dropping them
+                // silently changed what the report said (v1.8 audit).
+                c in "۔؟!،؛:.-()/%+=<>" -> sb.append(c)
                 else -> sb.append(' ')
             }
         }
@@ -104,22 +108,27 @@ object TextLogic {
      * preserving order so the queue reads the report start to finish.
      */
     fun chunkForSpeech(text: String, maxChunk: Int = 1500): List<String> {
+        val limit = maxChunk.coerceAtLeast(50)
         val clean = normalize(text)
         if (clean.isEmpty()) return emptyList()
-        if (clean.length <= maxChunk) return listOf(clean)
+        if (clean.length <= limit) return listOf(clean)
         val chunks = mutableListOf<String>()
         var rest = clean
-        while (rest.length > maxChunk) {
-            val window = rest.substring(0, maxChunk)
+        while (rest.length > limit) {
+            val window = rest.substring(0, limit)
+            // Latest sentence cut in the window (fullest chunk, fewest
+            // pauses), not the first separator type that appears; a
+            // plain space is only the fallback (v1.8 audit).
             var cut = -1
-            for (sep in listOf("۔ ", "? ", "؟ ", "! ", ". ", "، ", ", ", " ")) {
+            for (sep in listOf("۔ ", "? ", "؟ ", "! ", ". ", "، ", ", ")) {
                 val idx = window.lastIndexOf(sep)
-                if (idx > maxChunk / 3) {
-                    cut = idx + sep.length
-                    break
-                }
+                if (idx > limit / 3) cut = maxOf(cut, idx + sep.length)
             }
-            if (cut <= 0) cut = maxChunk
+            if (cut <= 0) {
+                val idx = window.lastIndexOf(' ')
+                if (idx > limit / 3) cut = idx + 1
+            }
+            if (cut <= 0) cut = limit
             chunks.add(rest.substring(0, cut).trim())
             rest = rest.substring(cut).trim()
         }

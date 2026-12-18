@@ -8,6 +8,7 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import pk.offer.urduawaz.core.BubbleCandidate
 import pk.offer.urduawaz.core.BubbleClassifier
+import pk.offer.urduawaz.core.ChatHeaderLogic
 import pk.offer.urduawaz.core.ChatReadingLogic
 import pk.offer.urduawaz.core.ScreenSide
 import pk.offer.urduawaz.core.SharedDedupe
@@ -131,11 +132,20 @@ class WhatsAppChatReaderService : AccessibilityService() {
         val headerLimit = (screenHeight * 0.14).toInt()
         val headerNodes = nodes.filter { it.bounds.top < headerLimit && it.bounds.bottom <= headerLimit + screenHeight / 20 }
         val configuredName = Settings.chatName(this)
-        val titleMatches = headerNodes.any {
+        // Title match alone is not proof of the open Muse chat: a pinned
+        // "Muse" row on the chat list or a "Muse" bubble atop another
+        // chat sits in this same strip. ChatHeaderLogic also requires a
+        // header back button (real chat screens have one, the list does
+        // not) or the title inside the true toolbar strip. Doubt = silence.
+        val titleMatchBottomFraction = headerNodes.filter {
             TextLogic.isChatTitleMatch(it.text, configuredName) ||
                 TextLogic.isChatTitleMatch(it.description, configuredName)
+        }.minOfOrNull { it.bounds.bottom }
+            ?.let { it.toDouble() / screenHeight.toDouble() }
+        val hasBackButton = headerNodes.any {
+            ChatHeaderLogic.isBackDescription(it.description)
         }
-        if (!titleMatches) {
+        if (!ChatHeaderLogic.isOpenClaudeChat(titleMatchBottomFraction, hasBackButton)) {
             // Some other chat or screen: touch nothing.
             logic.onLeaveChat()
             return
@@ -168,8 +178,7 @@ class WhatsAppChatReaderService : AccessibilityService() {
         }
         val outgoingSide = calibratedOutgoingSide ?: run {
             val back = headerNodes.firstOrNull {
-                val d = TextLogic.normalize(it.description ?: "").lowercase()
-                d in setOf("back", "navigate up", "واپس", "वापस", "رجوع")
+                ChatHeaderLogic.isBackDescription(it.description)
             }
             val rtl = BubbleClassifier.layoutRtlFromBackButton(
                 back?.bounds?.centerX(), screenWidth

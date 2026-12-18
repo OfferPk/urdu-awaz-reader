@@ -108,8 +108,7 @@ object SpeechEngine {
         val text = lastSpokenText ?: return false
         if (text.isBlank()) return false
         init(context, force = true)
-        enqueue(context, text)
-        return true
+        return enqueue(context, text)
     }
     private var lastInitAttemptMillis = 0L
 
@@ -222,9 +221,11 @@ object SpeechEngine {
         // Quiet hours / Do Not Disturb: drop (already dedupe-marked, so
         // it is not batch-spoken when the window ends).
         if (isQuietNow(context)) return false
-        lastSpokenText = clean
-        enqueue(context, clean)
-        return true
+        // Only a message actually accepted for speaking becomes the
+        // repeat-last text; a dropped one was never heard (v1.8 audit).
+        val accepted = enqueue(context, clean)
+        if (accepted) lastSpokenText = clean
+        return accepted
     }
 
     /** Quiet-hours window or phone Do Not Disturb currently silencing us? */
@@ -261,15 +262,20 @@ object SpeechEngine {
         enqueue(context, TextLogic.cleanForSpeech(text))
     }
 
-    private fun enqueue(context: Context, cleanText: String) {
+    /** True if accepted (speaking now or held while the engine starts). */
+    private fun enqueue(context: Context, cleanText: String): Boolean {
         init(context)
         if (!ready) {
             // Engine still starting: hold a few messages, drop the rest
             // rather than building an unbounded backlog.
-            if (pending.size < 5) { pending.addLast(cleanText); notifySpeaking() }
-            return
+            if (pending.size < 5) {
+                pending.addLast(cleanText); notifySpeaking()
+                return true
+            }
+            return false
         }
         speakNow(context, cleanText)
+        return true
     }
 
     private fun speakNow(context: Context, cleanText: String) {
