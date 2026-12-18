@@ -2,6 +2,7 @@ package pk.offer.urduawaz
 
 import android.app.Service
 import android.content.Intent
+import android.graphics.Color
 import android.graphics.PixelFormat
 import android.os.Build
 import android.os.IBinder
@@ -31,15 +32,24 @@ class FloatingButtonService : Service() {
     }
 
     private fun refreshLabel() {
-        button?.text = if (Settings.isEnabled(this)) "آواز: آن" else "آواز: بند"
+        val on = Settings.isEnabled(this)
+        button?.apply {
+            text = if (on) "آواز: آن" else "آواز: بند"
+            setBackgroundColor(if (on) Color.rgb(27, 94, 32) else Color.rgb(90, 90, 90))
+            setTextColor(Color.WHITE)
+        }
     }
 
     private fun showButton() {
         val wm = getSystemService(WindowManager::class.java) ?: return
         windowManager = wm
+        val density = resources.displayMetrics.density
         val btn = Button(this).apply {
-            textSize = 14f
-            setPadding(28, 14, 28, 14)
+            textSize = 17f
+            minHeight = (56 * density).toInt()
+            minWidth = (110 * density).toInt()
+            setPadding((20 * density).toInt(), (14 * density).toInt(),
+                (20 * density).toInt(), (14 * density).toInt())
         }
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY

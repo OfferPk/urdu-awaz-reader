@@ -20,6 +20,7 @@ import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import pk.offer.urduawaz.core.GuidanceLogic
+import pk.offer.urduawaz.core.UiLogic
 import pk.offer.urduawaz.core.QuietHours
 
 /**
@@ -42,6 +43,7 @@ class MainActivity : Activity() {
     private lateinit var voiceLabel: TextView
     private lateinit var batteryText: TextView
     private lateinit var nextStepText: TextView
+    private lateinit var checklistText: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -67,18 +69,32 @@ class MainActivity : Activity() {
             this.text = text
             textSize = size
             if (bold) setTypeface(typeface, Typeface.BOLD)
+            setLineSpacing(0f, 1.3f)
             setPadding(0, dp(10), 0, dp(4))
         }
 
     private fun actionButton(text: String, onClick: () -> Unit): Button =
         Button(this).apply {
             this.text = text
-            textSize = 16f
+            textSize = 18f
+            minHeight = dp(UiLogic.MIN_TOUCH_DP)
+            setPadding(dp(16), dp(14), dp(16), dp(14))
             setOnClickListener { onClick() }
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(6) }
+        }
+
+    private fun bigSwitch(text: String, checked: Boolean, onChange: (Boolean) -> Unit): Switch =
+        Switch(this).apply {
+            this.text = text
+            textSize = 18f
+            minHeight = dp(UiLogic.MIN_TOUCH_DP)
+            setLineSpacing(0f, 1.3f)
+            isChecked = checked
+            setPadding(0, dp(12), 0, dp(12))
+            setOnCheckedChangeListener { _, value -> onChange(value) }
         }
 
     private fun buildUi() {
@@ -131,6 +147,9 @@ class MainActivity : Activity() {
             }
         )
 
+        root.addView(label("تیاری کی فہرست", 20f, bold = true))
+        checklistText = label("", 18f)
+        root.addView(checklistText)
         root.addView(label("اجازتیں اور حالت", 20f, bold = true))
         statusText = label("", 16f)
         root.addView(statusText)
@@ -199,7 +218,9 @@ class MainActivity : Activity() {
         )
         chatNameInput = EditText(this).apply {
             setText(Settings.chatName(this@MainActivity))
-            textSize = 18f
+            textSize = 20f
+            minHeight = dp(UiLogic.MIN_TOUCH_DP)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
             gravity = Gravity.START
             layoutDirection = View.LAYOUT_DIRECTION_LTR
         }
@@ -217,6 +238,8 @@ class MainActivity : Activity() {
         root.addView(rateLabel)
         val rateBar = SeekBar(this).apply {
             max = 100
+            minHeight = dp(UiLogic.MIN_SLIDER_DP)
+            setPadding(dp(12), dp(18), dp(12), dp(18))
             progress = rateToProgress(Settings.speechRate(this@MainActivity))
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
@@ -236,6 +259,8 @@ class MainActivity : Activity() {
         root.addView(pitchLabel)
         val pitchBar = SeekBar(this).apply {
             max = 100
+            minHeight = dp(UiLogic.MIN_SLIDER_DP)
+            setPadding(dp(12), dp(18), dp(12), dp(18))
             progress = ((Settings.speechPitch(this@MainActivity) - 0.8f) / 0.4f * 100)
                 .toInt().coerceIn(0, 100)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -268,15 +293,9 @@ class MainActivity : Activity() {
             }
         )
 
-        urduOnlySwitch = Switch(this).apply {
-            text = "صرف اردو حروف والے پیغام پڑھو"
-            textSize = 17f
-            isChecked = Settings.urduOnly(this@MainActivity)
-            setPadding(0, dp(14), 0, dp(4))
-            setOnCheckedChangeListener { _, checked ->
-                Settings.setUrduOnly(this@MainActivity, checked)
-            }
-        }
+        urduOnlySwitch = bigSwitch(
+            "صرف اردو حروف والے پیغام پڑھو", Settings.urduOnly(this)
+        ) { checked -> Settings.setUrduOnly(this, checked) }
         root.addView(urduOnlySwitch)
         root.addView(
             label(
@@ -285,15 +304,11 @@ class MainActivity : Activity() {
             )
         )
 
-        floatingSwitch = Switch(this).apply {
-            text = "تیرتا ہوا آن/بند بٹن دکھاؤ"
-            textSize = 17f
-            isChecked = Settings.floatingButton(this@MainActivity)
-            setPadding(0, dp(14), 0, dp(4))
-            setOnCheckedChangeListener { _, checked ->
-                Settings.setFloatingButton(this@MainActivity, checked)
-                updateFloatingButton(checked)
-            }
+        floatingSwitch = bigSwitch(
+            "تیرتا ہوا آن/بند بٹن دکھاؤ", Settings.floatingButton(this)
+        ) { checked ->
+            Settings.setFloatingButton(this, checked)
+            updateFloatingButton(checked)
         }
         root.addView(floatingSwitch)
         root.addView(
@@ -304,15 +319,11 @@ class MainActivity : Activity() {
         )
 
         root.addView(label("خاموشی کے اوقات (رات کو آواز بند)", 20f, bold = true))
-        quietSwitch = Switch(this).apply {
-            text = "خاموشی کے اوقات آن کرو"
-            textSize = 17f
-            isChecked = Settings.quietEnabled(this@MainActivity)
-            setPadding(0, dp(10), 0, dp(4))
-            setOnCheckedChangeListener { _, checked ->
-                Settings.setQuietEnabled(this@MainActivity, checked)
-                refresh()
-            }
+        quietSwitch = bigSwitch(
+            "خاموشی کے اوقات آن کرو", Settings.quietEnabled(this)
+        ) { checked ->
+            Settings.setQuietEnabled(this, checked)
+            refresh()
         }
         root.addView(quietSwitch)
         quietLabel = label("", 16f)
@@ -333,15 +344,10 @@ class MainActivity : Activity() {
                 14f
             )
         )
-        dndSwitch = Switch(this).apply {
-            text = "فون کے «پریشان نہ کرو» (Do Not Disturb) کا احترام کرو"
-            textSize = 17f
-            isChecked = Settings.respectDnd(this@MainActivity)
-            setPadding(0, dp(14), 0, dp(4))
-            setOnCheckedChangeListener { _, checked ->
-                Settings.setRespectDnd(this@MainActivity, checked)
-            }
-        }
+        dndSwitch = bigSwitch(
+            "فون کے «پریشان نہ کرو» (Do Not Disturb) کا احترام کرو",
+            Settings.respectDnd(this)
+        ) { checked -> Settings.setRespectDnd(this, checked) }
         root.addView(dndSwitch)
 
         root.addView(
@@ -446,7 +452,7 @@ class MainActivity : Activity() {
         if (!::masterButton.isInitialized) return
         val enabled = Settings.isEnabled(this)
         masterButton.text = if (enabled) "آواز آن ہے — بند کرنے کے لیے دبائیں" else "آواز بند ہے — آن کرنے کے لیے دبائیں"
-        masterButton.setBackgroundColor(if (enabled) Color.rgb(27, 94, 32) else Color.rgb(120, 120, 120))
+        masterButton.setBackgroundColor(if (enabled) Color.rgb(27, 94, 32) else Color.rgb(90, 90, 90))
         masterButton.setTextColor(Color.WHITE)
 
         val notif = isNotificationAccessGranted()
@@ -473,6 +479,23 @@ class MainActivity : Activity() {
                     GuidanceLogic.Step.BATTERY -> "اگلا قدم: بٹن ۴ سے بیٹری پابندی ختم کریں"
                     GuidanceLogic.Step.DONE -> "سب تیار ہے ✓ اب Muse کا پیغام سنائی دے گا"
                 }
+            }
+        }
+
+        if (::checklistText.isInitialized) {
+            val voiceReady = SpeechEngine.urduVoiceStatus == UrduVoiceStatus.READY
+            val rows = UiLogic.checklist(
+                notif, access, voiceReady, isBatteryUnrestricted()
+            )
+            val names = mapOf(
+                GuidanceLogic.Step.NOTIFICATION_ACCESS to "۱۔ نوٹیفکیشن رسائی",
+                GuidanceLogic.Step.ACCESSIBILITY to "۲۔ چیٹ پڑھنے کی اجازت",
+                GuidanceLogic.Step.URDU_VOICE to "۳۔ اردو آواز",
+                GuidanceLogic.Step.BATTERY to "۴۔ بیٹری پابندی ختم"
+            )
+            checklistText.text = rows.joinToString("\n") { row ->
+                (if (row.done) "✓ " else "✗ ") + names[row.step] +
+                    if (row.isNext) "  ← اگلا قدم" else ""
             }
         }
 
