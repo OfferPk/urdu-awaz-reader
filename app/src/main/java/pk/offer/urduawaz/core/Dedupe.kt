@@ -52,6 +52,16 @@ class Dedupe(
         }
     }
 
+    /**
+     * Forget a text that was marked but never actually spoken (engine
+     * failed while it was held), so a later path may still speak it
+     * instead of it being silently lost and blocked (v2.1 audit).
+     */
+    @Synchronized
+    fun forget(text: String) {
+        seen.remove(hashOf(text))
+    }
+
     @Synchronized
     fun contains(text: String): Boolean {
         val at = seen[hashOf(text)] ?: return false

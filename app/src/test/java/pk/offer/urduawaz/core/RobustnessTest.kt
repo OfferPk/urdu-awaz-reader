@@ -152,13 +152,68 @@ class RobustnessTest {
     }
 
     @Test
-    fun baselineIsRememberedInSharedDedupe() {
+    fun baselineIsNotRememberedInSharedDedupe() {
+        // v2.1 audit: a message arriving just as babar opens the chat
+        // lands in baseline; shared-marking it also blocked its
+        // notification, so neither path ever spoke it. Baseline is
+        // local-only; the notification watermark guards history.
         val shared = Dedupe()
         val logic = ChatReadingLogic(sharedDedupe = shared)
         logic.onEnterChat(
             listOf(BubbleCandidate("پرانی رپورٹ", BubbleDirection.INCOMING, 0.9))
         )
-        assertTrue(shared.contains("پرانی رپورٹ"))
+        assertFalse(shared.contains("پرانی رپورٹ"))
+        // And the chat path itself still never speaks baseline history.
+        val toSpeak = logic.onScreenChanged(
+            listOf(BubbleCandidate("پرانی رپورٹ", BubbleDirection.INCOMING, 0.9))
+        )
+        assertTrue(toSpeak.isEmpty())
+    }
+
+    @Test
+    fun reactionEmojiLeafBelowMessageIsNotTheMessage() {
+        // WhatsApp reaction pill sits at the bubble bottom; the
+        // bottom-most-leaf rule must not speak it instead of the text.
+        val leaves = listOf(
+            TextLogic.BubbleLeaf("آج کی رپورٹ تیار ہے", top = 130, bottom = 180),
+            TextLogic.BubbleLeaf("❤️", top = 175, bottom = 205),
+            TextLogic.BubbleLeaf("1:10 AM", top = 180, bottom = 200)
+        )
+        assertEquals("آج کی رپورٹ تیار ہے", TextLogic.chooseBubbleText(leaves))
+    }
+
+    @Test
+    fun dedupeForgetLetsUnspokenMessageSpeakLater() {
+        val dedupe = Dedupe()
+        assertFalse(dedupe.seenBefore("رپورٹ تیار ہے"))
+        assertTrue(dedupe.contains("رپورٹ تیار ہے"))
+        dedupe.forget("رپورٹ تیار ہے")
+        assertFalse(dedupe.contains("رپورٹ تیار ہے"))
+        assertFalse(dedupe.seenBefore("رپورٹ تیار ہے"))
+    }
+
+    @Test
+    fun calibrationDroppedWhenBackButtonSideChanges() {
+        // Learned under LTR (back left): still valid while back stays left.
+        assertTrue(
+            BubbleClassifier.calibrationStillValid(ScreenSide.LEFT, ScreenSide.LEFT)
+        )
+        // UI language/layout flipped (back now right): calibration may
+        // be flipped too — drop it rather than risk reading babar.
+        assertFalse(
+            BubbleClassifier.calibrationStillValid(ScreenSide.LEFT, ScreenSide.RIGHT)
+        )
+        // Legitimate RTL disagreement pair (back right, outgoing right)
+        // is preserved while the back side is unchanged.
+        assertTrue(
+            BubbleClassifier.calibrationStillValid(ScreenSide.RIGHT, ScreenSide.RIGHT)
+        )
+        // No evidence of change: keep calibration.
+        assertTrue(BubbleClassifier.calibrationStillValid(ScreenSide.LEFT, null))
+        assertTrue(BubbleClassifier.calibrationStillValid(null, ScreenSide.RIGHT))
+        assertEquals(ScreenSide.LEFT, BubbleClassifier.backButtonSide(40, 1080))
+        assertEquals(ScreenSide.RIGHT, BubbleClassifier.backButtonSide(1040, 1080))
+        assertEquals(null, BubbleClassifier.backButtonSide(null, 1080))
     }
 
     @Test

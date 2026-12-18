@@ -90,6 +90,30 @@ object BubbleClassifier {
     }
 
     /**
+     * Is a stored side calibration still trustworthy? It was learned
+     * under a particular header layout (back-button side). If the back
+     * button has since moved to the other side, the phone UI language /
+     * layout direction changed and the calibrated side may now be
+     * flipped — drop it and re-derive rather than risk reading babar's
+     * own bubble (v2.1 audit). A legitimate disagreement (RTL UI where
+     * WhatsApp does not mirror bubbles: back right, outgoing right) is
+     * preserved, because the pair was stored together. Unknown current
+     * back side keeps the calibration: no evidence anything changed.
+     */
+    fun calibrationStillValid(
+        backSideAtCalibration: ScreenSide?,
+        currentBackSide: ScreenSide?
+    ): Boolean =
+        backSideAtCalibration == null || currentBackSide == null ||
+            backSideAtCalibration == currentBackSide
+
+    /** Which side is the header back button on? Null when unknown. */
+    fun backButtonSide(backButtonCenterX: Int?, screenWidth: Int): ScreenSide? {
+        val rtl = layoutRtlFromBackButton(backButtonCenterX, screenWidth) ?: return null
+        return if (rtl) ScreenSide.RIGHT else ScreenSide.LEFT
+    }
+
+    /**
      * Classify once the outgoing side is known (calibrated from a ticked
      * bubble, or derived from the header back button). Hard rule: a bubble
      * on the outgoing side, or with a tick, is NEVER incoming. Only a

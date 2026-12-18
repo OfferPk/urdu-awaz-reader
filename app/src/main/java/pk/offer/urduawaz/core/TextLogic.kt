@@ -244,7 +244,12 @@ object TextLogic {
     fun chooseBubbleText(leaves: List<BubbleLeaf>): String {
         val real = leaves.filter { leaf ->
             val t = leaf.text.trim()
-            t.length >= 2 && !isClockLabel(t) && !isDatePill(t) &&
+            // A reaction emoji pill sits at the bubble bottom; an
+            // emoji/symbol-only leaf is never the message (v2.1 audit:
+            // bottom-most rule would otherwise speak the reaction and
+            // lose the actual message).
+            t.length >= 2 && t.any { it.isLetterOrDigit() } &&
+                !isClockLabel(t) && !isDatePill(t) &&
                 !isBubbleChromeLabel(t) && !isSystemPlaceholder(t)
         }
         if (real.isEmpty()) return ""

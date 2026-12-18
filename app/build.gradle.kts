@@ -11,8 +11,8 @@ android {
         applicationId = "pk.offer.urduawaz"
         minSdk = 26
         targetSdk = 34
-        versionCode = 11
-        versionName = "2.0"
+        versionCode = 12
+        versionName = "2.1"
     }
 
     // One fixed signing key for every version, from v1.0 onward, so each new
