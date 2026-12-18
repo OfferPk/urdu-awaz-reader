@@ -46,6 +46,11 @@ class WhatsAppChatReaderService : AccessibilityService() {
     // Calibrated outgoing side for this phone; learned from ticked bubbles.
     private var calibratedOutgoingSide: ScreenSide? = null
 
+    // Header back-button side when that calibration was learned. If the
+    // back button later sits on the other side, the UI language/layout
+    // changed and the calibration may be flipped: drop it (v2.1 audit).
+    private var backSideAtCalibration: ScreenSide? = null
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         SpeechEngine.init(this)
@@ -169,23 +174,33 @@ class WhatsAppChatReaderService : AccessibilityService() {
             nodes, headerBottom, inputTop, screenWidth, tickNodes, strictTickNodes
         )
 
+        val back = headerNodes.firstOrNull {
+            ChatHeaderLogic.isBackDescription(it.description)
+        }
+        val currentBackSide = BubbleClassifier.backButtonSide(
+            back?.bounds?.centerX(), screenWidth
+        )
+        if (!BubbleClassifier.calibrationStillValid(
+                backSideAtCalibration, currentBackSide
+            )
+        ) {
+            calibratedOutgoingSide = null
+            backSideAtCalibration = null
+        }
         for (bubble in bubbleCandidates) {
             if (bubble.strictTick) {
                 BubbleClassifier.outgoingSideFromTickedBubble(
                     bubble.bounds.left, bubble.bounds.right, screenWidth
-                )?.let { calibratedOutgoingSide = it }
+                )?.let {
+                    calibratedOutgoingSide = it
+                    backSideAtCalibration = currentBackSide
+                }
             }
         }
         val outgoingSide = calibratedOutgoingSide ?: run {
-            val back = headerNodes.firstOrNull {
-                ChatHeaderLogic.isBackDescription(it.description)
-            }
-            val rtl = BubbleClassifier.layoutRtlFromBackButton(
-                back?.bounds?.centerX(), screenWidth
-            )
-            when (rtl) {
-                true -> ScreenSide.LEFT   // RTL: back at right, outgoing at left
-                false -> ScreenSide.RIGHT // LTR: back at left, outgoing at right
+            when (currentBackSide) {
+                ScreenSide.RIGHT -> ScreenSide.LEFT  // RTL: back right, outgoing left
+                ScreenSide.LEFT -> ScreenSide.RIGHT  // LTR: back left, outgoing right
                 null -> null
             }
         }

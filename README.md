@@ -23,17 +23,18 @@ listened to instead of read.
 Accessibility سروس کو ببل کا **رنگ نہیں ملتا**؛ اسے متن اور ببل کی **جگہ**
 (bounds) ملتی ہے۔ اس لیے پہچان جگہ سے ہوتی ہے:
 
-- آپ کا بھیجا ہوا ببل اسکرین کی **دائیں طرف** ہوتا ہے، Muse کا آیا ہوا
-  ببل **بائیں طرف**۔
+- عام طور پر آپ کا بھیجا ہوا ببل اسکرین کی **دائیں طرف** ہوتا ہے، Muse کا
+  آیا ہوا ببل **بائیں طرف** — مگر ایپ سمت فرض نہیں کرتی، نیچے والی
+  کیلیبریشن سے اسی فون کی اصل سمت سیکھتی ہے۔
 - دوسری نشانی: آپ کے ببل میں وقت کے ساتھ **ٹک (✓)** ہوتا ہے، Muse کے
   ببل میں نہیں۔
 - سبز رنگ پر بھروسا نہیں کیا جاتا: تھیم بدلنے سے رنگ بدل جاتا ہے، اور
   اسکرین کی تصویر/پکسل پڑھنا بیٹری بھی کھاتا ہے اور نازک بھی ہے۔ کوئی
   پکسل یا رنگ نہیں پڑھا جاتا۔
-- **پکا اصول: دائیں طرف والا یا ٹک والا ببل کبھی نہیں پڑھا جاتا۔ صرف نیا
-  بائیں طرف والا ببل پڑھا جاتا ہے۔ شک ہو تو خاموشی — غلط پیغام بولنے سے
-  چپ رہنا بہتر ہے۔** درمیان والے نوٹس (تاریخ، خفیہ کاری کا بینر) بھی
-  نہیں پڑھے جاتے۔ یہ اصول یونٹ ٹیسٹوں میں ثابت ہے۔
+- **پکا اصول: آپ کی طرف والا (عام طور پر دائیں) یا ٹک والا ببل کبھی نہیں
+  پڑھا جاتا۔ صرف نیا مخالف طرف والا ببل پڑھا جاتا ہے۔ شک ہو تو خاموشی —
+  غلط پیغام بولنے سے چپ رہنا بہتر ہے۔** درمیان والے نوٹس (تاریخ، خفیہ
+  کاری کا بینر) بھی نہیں پڑھے جاتے۔ یہ اصول یونٹ ٹیسٹوں میں ثابت ہے۔
 - اگر فون کی زبان اردو (RTL) ہو اور واٹس ایپ ببل کی سمتیں الٹ دے تو ایپ
   سمت کا اندازہ نہیں لگاتی: ٹک والا ببل یقینی طور پر آپ کا ہوتا ہے، اس
   لیے ایپ اسی سے سیکھتی ہے کہ اس فون پر آپ کی طرف کون سی ہے۔ اگر کوئی
@@ -41,12 +42,14 @@ Accessibility سروس کو ببل کا **رنگ نہیں ملتا**؛ اسے م
 
 Identification is by **position and tick, never colour**: the accessibility
 tree does not expose bubble colour, themes change it, and pixel reading
-wastes battery and is fragile. Your outgoing bubble hugs the right side
-and carries a tick; Muse's incoming bubble hugs the left with no tick.
-Hard rule: a right-side or ticked bubble is **never** read; only a new
-left-side bubble is read; if in doubt, silence. On an RTL (Urdu UI) phone
-the outgoing side is calibrated from ticked bubbles themselves rather
-than assumed, and with no trustworthy signal the app stays silent.
+wastes battery and is fragile. Your outgoing bubble normally hugs the
+right side and carries a tick; Muse's incoming bubble hugs the opposite
+side with no tick. Hard rule: a bubble on your side, or ticked, is
+**never** read; only a new opposite-side bubble is read; if in doubt,
+silence. The outgoing side is calibrated from ticked bubbles themselves
+rather than assumed (RTL Urdu UI included), the calibration is dropped
+if the header layout flips, and with no trustworthy signal the app stays
+silent.
 
 ## پرائیویسی — Privacy
 
@@ -108,7 +111,7 @@ Never replace it.
 
 ## ورژن — Version
 
-- v2.0, versionCode 11, package `pk.offer.urduawaz`, minSdk 26, targetSdk 34.
+- v2.1, versionCode 12, package `pk.offer.urduawaz`, minSdk 26, targetSdk 34.
   v1.1 mazbooti: quoted reply mein sirf jawab parha jata hai (naqal shuda
   purana پیغام nahi), "Muse fans" jaisi group chat kabhi match nahi hoti,
   notification mein bhejne wala Muse na ho to khamoshi, photo/voice/call/
@@ -168,4 +171,15 @@ Never replace it.
   اور کال ختم ہوتے ہی خود پھر سنائی دینے لگتی ہے۔
   v2.0 call-state silence: speech holds during a phone/WhatsApp call
   and resumes automatically when the call ends.
+  v2.1: گہری جانچ کی اصلاحات — ردِعمل (reaction) والا ایموجی اصل پیغام
+  کی جگہ نہیں بولا جائے گا؛ چیٹ کھلتے ہی آیا نیا پیغام اب نوٹیفکیشن
+  راستے سے بھی نہیں رکے گا؛ آواز انجن ناکام ہو تو پیغام خاموشی سے ضائع
+  اور بند نہیں ہوگا؛ کال کے دوران خود روکنے سے پس منظر جانچ ہمیشہ نہیں
+  چلتی رہے گی؛ فون کی زبان بدلنے پر پرانی سمت کیلیبریشن ختم ہو جائے گی۔
+  v2.1 deep-audit fixes: a reaction emoji can no longer be spoken
+  instead of the message; a message arriving as the chat opens is no
+  longer blocked on both paths; a failed voice engine no longer loses
+  and blocks a held message; pausing during a call no longer leaves a
+  background poll running forever; side calibration is dropped if the
+  phone UI layout flips.
 - Kotlin, framework Views only — no AndroidX, no Compose, no network library.

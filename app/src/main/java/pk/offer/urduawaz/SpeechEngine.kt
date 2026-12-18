@@ -32,7 +32,12 @@ object SpeechEngine {
 
     private var tts: TextToSpeech? = null
     private var ready = false
-    private val pending = ArrayDeque<String>()
+
+    // Held while the engine starts. dedupeRaw is the original text whose
+    // hash was marked, so it can be forgotten if the engine then fails
+    // and the message was never actually spoken (v2.1 audit).
+    private data class PendingMessage(val cleanText: String, val dedupeRaw: String?)
+    private val pending = ArrayDeque<PendingMessage>()
     private val utteranceCounter = AtomicLong(0)
 
     @Volatile
@@ -89,7 +94,7 @@ object SpeechEngine {
                     val chunk = queue.resume()
                     notifySpeaking()
                     if (chunk != null && ready) {
-                        speakChunk(context, chunk, withBreath = false)
+                        speakChunkOrAdvance(context, chunk, withBreath = false)
                     }
                 }
                 scheduleCallPoll()
@@ -246,12 +251,18 @@ object SpeechEngine {
             // A chunk resumed/skipped-to while the engine restarted.
             val current = queue.currentChunk()
             if (current != null && !queue.isPaused()) {
-                speakChunk(appContext, current, withBreath = false)
+                speakChunkOrAdvance(appContext, current, withBreath = false)
             }
             val queued = pending.toList()
             pending.clear()
-            queued.forEach { speakNow(appContext, it) }
+            queued.forEach { speakNow(appContext, it.cleanText) }
         } else {
+            // Held messages were never spoken: forget their dedupe
+            // hashes so a later path can still speak them instead of
+            // them being silently lost and blocked (v2.1 audit).
+            pending.forEach { held ->
+                held.dedupeRaw?.let { SharedDedupe.instance.forget(it) }
+            }
             pending.clear()
             notifySpeaking()
         }
@@ -268,10 +279,18 @@ object SpeechEngine {
         if (Settings.urduOnly(context) && !TextLogic.isMainlyUrduScript(rawText)) return false
         val clean = TextLogic.cleanForSpeech(rawText)
         if (clean.isEmpty()) return false
-        if (SharedDedupe.instance.seenBefore(rawText)) return false
-        // Quiet hours / Do Not Disturb: drop (already dedupe-marked, so
-        // it is not batch-spoken when the window ends).
-        if (isQuietNow(context)) return false
+        // Check without marking yet (v2.1 audit): marking before
+        // acceptance meant a message rejected below (engine starting,
+        // pending full) was silently lost AND blocked on both paths
+        // for 10 minutes. This method is synchronized, so check-then-
+        // mark below cannot race another speakMessage call.
+        if (SharedDedupe.instance.contains(rawText)) return false
+        // Quiet hours / Do Not Disturb: drop, and mark so it is not
+        // batch-spoken when the window ends (intended drop).
+        if (isQuietNow(context)) {
+            SharedDedupe.instance.remember(rawText)
+            return false
+        }
         // Call-state silence: hold the queue (memory only) instead of
         // speaking over a phone/WhatsApp call; resumes when it ends.
         if (isCallActive(context) && !pausedByUser) {
@@ -281,8 +300,12 @@ object SpeechEngine {
         }
         // Only a message actually accepted for speaking becomes the
         // repeat-last text; a dropped one was never heard (v1.8 audit).
-        val accepted = enqueue(context, clean)
-        if (accepted) lastSpokenText = clean
+        // Mark dedupe only on acceptance (v2.1 audit).
+        val accepted = enqueue(context, clean, dedupeRaw = rawText)
+        if (accepted) {
+            SharedDedupe.instance.remember(rawText)
+            lastSpokenText = clean
+        }
         return accepted
     }
 
@@ -321,13 +344,18 @@ object SpeechEngine {
     }
 
     /** True if accepted (speaking now or held while the engine starts). */
-    private fun enqueue(context: Context, cleanText: String): Boolean {
+    private fun enqueue(
+        context: Context,
+        cleanText: String,
+        dedupeRaw: String? = null
+    ): Boolean {
         init(context)
         if (!ready) {
             // Engine still starting: hold a few messages, drop the rest
             // rather than building an unbounded backlog.
             if (pending.size < 5) {
-                pending.addLast(cleanText); notifySpeaking()
+                pending.addLast(PendingMessage(cleanText, dedupeRaw))
+                notifySpeaking()
                 return true
             }
             return false
@@ -341,12 +369,35 @@ object SpeechEngine {
         val chunks = TextLogic.chunkForSpeech(cleanText)
         val first = queue.enqueueChunks(chunks)
         notifySpeaking()
-        if (first != null) speakChunk(context, first, withBreath = false)
+        if (first != null) speakChunkOrAdvance(context, first, withBreath = false)
         scheduleCallPoll()
     }
 
-    private fun speakChunk(context: Context, chunk: String, withBreath: Boolean) {
-        val engine = tts ?: return
+    /**
+     * Speak [chunk]; if the engine refuses it (speak() returns ERROR,
+     * e.g. engine died), advance the queue instead of wedging forever
+     * behind a chunk whose callback will never arrive (v2.1 audit:
+     * every later message would queue silently behind it).
+     */
+    private fun speakChunkOrAdvance(context: Context, chunk: String, withBreath: Boolean) {
+        // Engine restarting: keep the chunk current; onEngineInit
+        // re-speaks it. Advancing here would drop the whole report.
+        if (!ready) return
+        var next: String? = chunk
+        var breath = withBreath
+        while (next != null && !speakChunk(context, next, breath)) {
+            // Invalidate any callback from the refused utterance, then
+            // hand the queue to the following chunk.
+            generation++
+            next = queue.onChunkFinished()
+            breath = false
+            notifySpeaking()
+        }
+    }
+
+    /** True if the engine accepted the utterance. */
+    private fun speakChunk(context: Context, chunk: String, withBreath: Boolean): Boolean {
+        val engine = tts ?: return false
         engine.setSpeechRate(Settings.speechRate(context))
         engine.setPitch(Settings.speechPitch(context))
         if (withBreath) {
@@ -357,7 +408,8 @@ object SpeechEngine {
             )
         }
         val id = "urdu-awaz-" + generation + "-" + utteranceCounter.incrementAndGet()
-        engine.speak(chunk, TextToSpeech.QUEUE_ADD, Bundle(), id)
+        return engine.speak(chunk, TextToSpeech.QUEUE_ADD, Bundle(), id) ==
+            TextToSpeech.SUCCESS
     }
 
     @Synchronized
@@ -371,7 +423,7 @@ object SpeechEngine {
         val appContext = ttsContext ?: return
         val next = queue.onChunkFinished()
         notifySpeaking()
-        if (next != null) speakChunk(appContext, next, withBreath = true)
+        if (next != null) speakChunkOrAdvance(appContext, next, withBreath = true)
     }
 
     // Application context remembered for utterance callbacks, which
@@ -384,6 +436,11 @@ object SpeechEngine {
     fun pause(): Boolean {
         if (!queue.pause()) return false
         pausedByUser = true
+        // Babar's own pause supersedes a call hold (v2.1 audit):
+        // leaving pausedByCall set made the call poll reschedule
+        // every 4s forever, since call-end resume is (correctly)
+        // blocked by pausedByUser and nothing ever cleared it.
+        pausedByCall = false
         generation++
         tts?.stop()
         notifySpeaking()
@@ -401,7 +458,7 @@ object SpeechEngine {
             return false
         }
         notifySpeaking()
-        if (ready) speakChunk(context, chunk, withBreath = false)
+        if (ready) speakChunkOrAdvance(context, chunk, withBreath = false)
         return true
     }
 
@@ -413,7 +470,7 @@ object SpeechEngine {
         tts?.stop()
         val next = queue.skipCurrent()
         notifySpeaking()
-        if (next != null && ready) speakChunk(context, next, withBreath = false)
+        if (next != null && ready) speakChunkOrAdvance(context, next, withBreath = false)
         return true
     }
 

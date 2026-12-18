@@ -86,11 +86,12 @@ data class BubbleCandidate(
 class ChatReadingLogic(
     private val dedupe: Dedupe = Dedupe(),
     /**
-     * Shared cross-path dedupe. Baseline and non-speaking bubbles are
-     * remembered here so the notification path cannot speak them later.
-     * Fresh incoming bubbles returned for speaking are NOT remembered
-     * here — SpeechEngine marks them when it queues them, otherwise it
-     * would block its own message.
+     * Shared cross-path dedupe. Non-speaking bubbles seen on screen
+     * (outgoing/unknown/scrolled history) are remembered here so the
+     * notification path cannot speak them later. Baseline and fresh
+     * incoming bubbles are NOT remembered here — SpeechEngine marks a
+     * message when it queues it, otherwise it would block its own
+     * message (v2.1 audit: baseline shared-marking lost fresh ones).
      */
     private val sharedDedupe: Dedupe? = null
 ) {
@@ -102,10 +103,14 @@ class ChatReadingLogic(
     /** Call when the Muse chat becomes visible. Returns nothing to speak. */
     fun onEnterChat(visible: List<BubbleCandidate>) {
         inChat = true
-        visible.forEach {
-            dedupe.remember(it.text)
-            sharedDedupe?.remember(it.text)
-        }
+        // Baseline marks ONLY the local chat dedupe, never the shared
+        // one (v2.1 audit): a message arriving just as babar opens the
+        // chat lands in this baseline, and shared-remembering it would
+        // also block its notification — the message would never be
+        // spoken by either path. History needs no shared guard: the
+        // notification watermark already refuses old messages, and a
+        // message already spoken was marked by SpeechEngine itself.
+        visible.forEach { dedupe.remember(it.text) }
     }
 
     fun onLeaveChat() {
