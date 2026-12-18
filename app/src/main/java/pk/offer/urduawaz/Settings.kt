@@ -18,6 +18,8 @@ object Settings {
     private const val KEY_QUIET_START = "quiet_start_hour"
     private const val KEY_QUIET_END = "quiet_end_hour"
     private const val KEY_RESPECT_DND = "respect_dnd"
+    private const val KEY_PITCH = "speech_pitch"
+    private const val KEY_VOICE_NAME = "voice_name"
 
     const val DEFAULT_CHAT_NAME = "Muse"
 
@@ -92,5 +94,21 @@ object Settings {
 
     fun setRespectDnd(context: Context, value: Boolean) {
         prefs(context).edit().putBoolean(KEY_RESPECT_DND, value).apply()
+    }
+
+    fun speechPitch(context: Context): Float =
+        pk.offer.urduawaz.core.VoiceLogic.clampPitch(prefs(context).getFloat(KEY_PITCH, 1.0f))
+
+    fun setSpeechPitch(context: Context, pitch: Float) {
+        prefs(context).edit()
+            .putFloat(KEY_PITCH, pk.offer.urduawaz.core.VoiceLogic.clampPitch(pitch)).apply()
+    }
+
+    /** Installed Urdu voice name babar chose (a setting, not message text). */
+    fun voiceName(context: Context): String? =
+        prefs(context).getString(KEY_VOICE_NAME, null)?.ifBlank { null }
+
+    fun setVoiceName(context: Context, name: String?) {
+        prefs(context).edit().putString(KEY_VOICE_NAME, name).apply()
     }
 }

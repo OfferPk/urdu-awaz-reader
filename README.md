@@ -105,7 +105,7 @@ Never replace it.
 
 ## ورژن — Version
 
-- v1.2, versionCode 3, package `pk.offer.urduawaz`, minSdk 26, targetSdk 34.
+- v1.3, versionCode 4, package `pk.offer.urduawaz`, minSdk 26, targetSdk 34.
   v1.1 mazbooti: quoted reply mein sirf jawab parha jata hai (naqal shuda
   purana پیغام nahi), "Muse fans" jaisi group chat kabhi match nahi hoti,
   notification mein bhejne wala Muse na ho to khamoshi, photo/voice/call/
@@ -125,4 +125,10 @@ Never replace it.
   v1.2 quiet hours (opt-in, off by default) + Do Not Disturb respect
   (on by default); messages in the window are dropped, not batch-spoken
   later; the explicit voice test still speaks.
+  v1.3: آواز کا اتار چڑھاؤ، اردو آواز کا انتخاب، آخری پیغام دوبارہ سناؤ
+  (آخری پیغام صرف یادداشت میں رہتا ہے، محفوظ نہیں ہوتا) اور لمبی رپورٹ
+  کے حصوں کے درمیان چھوٹا وقفہ۔
+  v1.3 voice polish: pitch, Urdu voice choice, repeat-last-message
+  (last message kept in memory only, never stored), short pause
+  between parts of a long report.
 - Kotlin, framework Views only — no AndroidX, no Compose, no network library.

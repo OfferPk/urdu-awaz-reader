@@ -1,13 +1,14 @@
 package pk.offer.urduawaz
 
-import android.content.Context
 import android.app.NotificationManager
+import android.content.Context
 import android.media.AudioAttributes
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import pk.offer.urduawaz.core.QuietHours
 import pk.offer.urduawaz.core.SharedDedupe
 import pk.offer.urduawaz.core.TextLogic
+import pk.offer.urduawaz.core.VoiceLogic
 import java.util.Calendar
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicLong
@@ -33,6 +34,65 @@ object SpeechEngine {
         private set
 
     private var statusListener: ((UrduVoiceStatus) -> Unit)? = null
+
+    // Last message actually spoken, MEMORY ONLY for "repeat last".
+    // Never written to prefs, file, or log; gone when the process dies.
+    @Volatile
+    private var lastSpokenText: String? = null
+
+    fun hasLastSpoken(): Boolean = !lastSpokenText.isNullOrBlank()
+
+    /** Names of installed Urdu voices (empty until engine ready). */
+    @Synchronized
+    fun urduVoiceNames(): List<String> {
+        val engine = tts ?: return emptyList()
+        if (!ready) return emptyList()
+        return try {
+            VoiceLogic.urduVoices(engine.voices.map {
+                VoiceLogic.VoiceInfo(it.name, it.locale.language, it.locale.country)
+            }).map { it.name }
+        } catch (_: Exception) { emptyList() }
+    }
+
+    /** Babar taps change-voice: cycle Urdu voices, save name, apply now. */
+    @Synchronized
+    fun cycleVoice(context: Context): String? {
+        val engine = tts ?: return null
+        if (!ready) return null
+        return try {
+            val infos = engine.voices.map {
+                VoiceLogic.VoiceInfo(it.name, it.locale.language, it.locale.country)
+            }
+            val next = VoiceLogic.nextVoice(infos, Settings.voiceName(context)) ?: return null
+            Settings.setVoiceName(context, next.name)
+            applyVoice(context)
+            next.name
+        } catch (_: Exception) { null }
+    }
+
+    @Synchronized
+    private fun applyVoice(context: Context) {
+        val engine = tts ?: return
+        try {
+            val infos = engine.voices.map {
+                VoiceLogic.VoiceInfo(it.name, it.locale.language, it.locale.country)
+            }
+            val chosen = VoiceLogic.chooseVoice(infos, Settings.voiceName(context)) ?: return
+            engine.voices.firstOrNull { it.name == chosen.name }?.let { engine.voice = it }
+        } catch (_: Exception) {
+            // Keep engine default Urdu voice; never crash speaking.
+        }
+    }
+
+    /** Explicit babar press: repeat last spoken message (memory only). */
+    @Synchronized
+    fun repeatLast(context: Context): Boolean {
+        val text = lastSpokenText ?: return false
+        if (text.isBlank()) return false
+        init(context, force = true)
+        enqueue(context, text)
+        return true
+    }
     private var lastInitAttemptMillis = 0L
 
     fun setStatusListener(listener: ((UrduVoiceStatus) -> Unit)?) {
@@ -104,6 +164,7 @@ object SpeechEngine {
             else -> setStatus(UrduVoiceStatus.NOT_SUPPORTED)
         }
         ready = urduVoiceStatus == UrduVoiceStatus.READY
+        if (ready) applyVoice(appContext)
         if (ready) {
             val queued = pending.toList()
             pending.clear()
@@ -128,6 +189,7 @@ object SpeechEngine {
         // Quiet hours / Do Not Disturb: drop (already dedupe-marked, so
         // it is not batch-spoken when the window ends).
         if (isQuietNow(context)) return false
+        lastSpokenText = clean
         enqueue(context, clean)
         return true
     }
@@ -180,8 +242,16 @@ object SpeechEngine {
     private fun speakNow(context: Context, cleanText: String) {
         val engine = tts ?: return
         engine.setSpeechRate(Settings.speechRate(context))
+        engine.setPitch(Settings.speechPitch(context))
         val chunks = TextLogic.chunkForSpeech(cleanText)
-        for (chunk in chunks) {
+        chunks.forEachIndexed { index, chunk ->
+            if (index > 0) {
+                // Short breath between parts of a long report.
+                engine.playSilentUtterance(
+                    350L, TextToSpeech.QUEUE_ADD,
+                    "urdu-awaz-pause-" + utteranceCounter.incrementAndGet()
+                )
+            }
             val id = "urdu-awaz-" + utteranceCounter.incrementAndGet()
             engine.speak(chunk, TextToSpeech.QUEUE_ADD, Bundle(), id)
         }
